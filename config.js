@@ -5,5 +5,5 @@
  * URL public ho sakta hai: bina PIN ke koi data nahi dekh sakta.
  */
 window.DIYA_CONFIG = {
-  apiUrl: ''
+  apiUrl: 'https://script.google.com/macros/s/AKfycbwbXlOL0kyWOQWwzLf0mBPx4-c7f8otMYAT9L4sUkXKGDTI6AT_kLuHYw2B9st6zr_h3Q/exec'
 };
