@@ -1,7 +1,7 @@
 /* Diya CRM service worker: app files phone me save rehti hain, isliye website turant khulti hai.
    Data hamesha Apps Script se aata hai (ye file use cache nahi karti). */
-const CACHE = 'diya-crm-v3';
-const SHELL = ['./', 'index.html', 'style.min.css?v=3', 'app.min.js?v=3', 'config.js?v=3', 'india-map.js', 'fonts/inter.woff2', 'manifest.json', 'icon.svg', 'icon-192.png'];
+const CACHE = 'diya-crm-v4';
+const SHELL = ['./', 'index.html', 'style.min.css?v=4', 'app.min.js?v=4', 'config.js?v=4', 'india-map.js', 'fonts/inter.woff2', 'manifest.json', 'icon.svg', 'icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));

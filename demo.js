@@ -9,6 +9,8 @@
     stages: ['New', 'Contacted', 'Catalog sent', 'Quotation sent', 'Negotiation', 'Won', 'Lost'],
     lostReasons: ['Price high', 'Bought elsewhere', 'Just checking', 'Project delayed', 'Quality concern', 'Delivery time', 'No response', 'Other'],
     dialTarget: 60,
+    platforms: ['Call', 'WhatsApp', 'Instagram DM', 'Facebook', 'JustDial', 'IndiaMART', 'Email', 'Visit / Meeting', 'LinkedIn'],
+    outcomes: ['No reply', 'Replied', 'Interested', 'Catalog sent', 'Quote asked', 'Meeting fixed', 'Call back later', 'Not interested', 'Order confirmed'],
     states: ["Andaman and Nicobar Islands", "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chandigarh", "Chhattisgarh", "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jammu and Kashmir", "Jharkhand", "Karnataka", "Kerala", "Ladakh", "Lakshadweep", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Puducherry", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal"]
   };
 
@@ -75,6 +77,37 @@
     };
   });
 
+  // v4 extra fields + activity history (made-up demo data)
+  const SEG = { 'Cafe chairs': 'Cafe Chair Buyer', 'Office chairs': 'Office Chair Buyer', 'Both': 'Cafe Chair Buyer', 'Tables + chairs': 'Cafe Chair Buyer' };
+  leads.forEach(function (l, i) {
+    const slug = l.business.toLowerCase().replace(/[^a-z0-9]/g, '');
+    l.segment = l.type === 'Interior designer / Architect' ? 'Designer' : SEG[l.product] || '';
+    l.priority = ['A', 'B', 'C'][i % 3];
+    l.area = ['Koregaon Park', 'Vijay Nagar', 'Banjara Hills', 'Indiranagar', 'MG Road', 'C Scheme'][i % 6];
+    if (i % 2 === 0) l.instagram = 'https://instagram.com/' + slug;
+    if (i % 3 === 0) l.website = 'https://' + slug + '.in';
+    if (i % 4 === 1) l.justdial = 'https://www.justdial.com/' + l.city + '/' + slug;
+    if (i % 5 === 2) l.email = 'hello@' + slug + '.in';
+    l.maps = i % 2 ? 'https://maps.google.com/?q=' + encodeURIComponent(l.business + ' ' + l.city) : '';
+    l.decisionMaker = ['Owner', 'Manager', 'Purchase'][i % 3];
+    l.bizStatus = ['Running', 'Opening soon', 'Expanding'][i % 3];
+  });
+  const PL = ['Call', 'Instagram DM', 'WhatsApp', 'JustDial', 'Email', 'Visit / Meeting'];
+  const INFO = ['Sent catalog and price list', 'Owner wants 40 wooden chairs, opening next month', 'Asked for a sample chair', 'Shared quote for 25 office chairs', 'No reply yet', 'Manager said call after 5 pm'];
+  const RES = ['Catalog sent', 'Interested', 'Replied', 'Quote asked', 'No reply', 'Call back later'];
+  const activities = [];
+  leads.forEach(function (l, i) {
+    const n = (i % 4) + (l.calls ? 1 : 0);
+    for (let k = 0; k < n; k++) {
+      const p = PL[(i + k) % PL.length];
+      const d = addDays(TODAY, -((i * 3 + k * 4) % 40));
+      const inc = (i + k) % 3 === 1;
+      activities.push({ id: 'A' + i + 'X' + k, date: d, leadId: l.id, platform: p, direction: inc ? 'Incoming' : 'Outgoing', info: inc ? ['Owner replied, asked for price list', 'Wants to see wooden range', 'Asked for delivery time to their city'][(i + k) % 3] : INFO[(i + k) % INFO.length], result: inc ? RES[(i + k) % 4] : RES[(i + k + 2) % RES.length], nextAction: k === n - 1 ? 'Follow up' : '', nextDate: k === n - 1 ? l.nextFollowUp : '', createdAt: d + 'T' + String(10 + (i * 5 + k * 3) % 10).padStart(2, '0') + ':' + String((i * 7) % 60).padStart(2, '0') });
+    }
+    const mine = activities.filter(function (a) { return a.leadId === l.id; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+    if (mine.length) { l.lastContact = mine[0].date; l.lastPlatform = mine[0].platform; l.firstSource = mine[mine.length - 1].platform; }
+  });
+
   function monday(s) { const d = new Date(s + 'T00:00:00'); const k = (d.getDay() + 6) % 7; d.setDate(d.getDate() - k); return iso(d); }
   const wk = monday(TODAY);
   const platforms = [
@@ -89,7 +122,7 @@
     daily.push({ date: d, dials: 40 + (i * 9) % 25, connected: 12 + (i * 5) % 9, hotWarm: 2 + i % 4, catalogs: 3 + i % 5, quotes: i % 3, orders: i === 2 ? 1 : 0, orderValue: i === 2 ? 84000 : 0, notes: '' });
   }
 
-  const db = { leads: leads, platforms: platforms, daily: daily, lists: JSON.parse(JSON.stringify(LISTS)), settings: { revenueTarget: 1000000 } };
+  const db = { leads: leads, activities: activities, platforms: platforms, daily: daily, lists: JSON.parse(JSON.stringify(LISTS)), settings: { revenueTarget: 1000000 } };
 
   function fuStatus(l) {
     if (!l.business) return '';
@@ -117,6 +150,8 @@
     return {
       ok: true, demo: true, sheetUrl: '', serverToday: TODAY,
       lists: JSON.parse(JSON.stringify(db.lists)),
+      leadFields: [],
+      activities: JSON.parse(JSON.stringify(db.activities)),
       leads: db.leads.map(function (l, i) { return Object.assign({ _row: i + 2 }, l, { fuStatus: fuStatus(l) }); }),
       platforms: platRows(),
       daily: db.daily.map(function (d, i) { return Object.assign({ _row: i + 2 }, d, { connectRate: n(d.dials) ? n(d.connected) / n(d.dials) : 0, targetPct: db.lists.dialTarget ? n(d.dials) / db.lists.dialTarget : 0 }); }),
@@ -132,7 +167,18 @@
       setTimeout(function () {
         try {
           let extra = {};
-          if (action === 'saveLead') {
+          if (action === 'logActivity') {
+            const a = Object.assign({}, data.activity);
+            db.activities.push(a);
+            extra.activity = a;
+            if (data.lead && data.lead.id) data = data.lead; else return resolve(Object.assign(boot(), extra));
+            action = 'saveLead';
+          }
+          if (action === 'deleteActivity') {
+            db.activities = db.activities.filter(function (a) { return a.id !== data.id; });
+          } else if (action === 'leadActivities') {
+            return resolve({ ok: true, activities: db.activities.filter(function (a) { return a.leadId === data.id; }) });
+          } else if (action === 'saveLead') {
             if (!data.business) throw new Error('Business name is required');
             let l = data.id && db.leads.find(function (x) { return x.id === data.id; });
             if (!l) {
@@ -140,7 +186,7 @@
               l = { id: data.id || 'L' + ('000' + (max + 1)).slice(-4), date: TODAY };
               db.leads.push(l);
             }
-            Object.keys(data).forEach(function (k) { if (k !== 'fuStatus' && k !== '_row') l[k] = data[k]; });
+            Object.keys(data).forEach(function (k) { if (k !== 'fuStatus' && k.charAt(0) !== '_') l[k] = data[k]; });
             l.updatedAt = nowStamp();
             extra.savedId = l.id;
           } else if (action === 'deleteLead') {

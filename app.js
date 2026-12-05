@@ -1,4 +1,4 @@
-/* Diya CRM v3: website <-> Apps Script <-> Google Sheet */
+/* Diya CRM v4: website <-> Apps Script <-> Google Sheet */
 (() => {
   'use strict';
 
@@ -45,7 +45,18 @@
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
     moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',
     more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
-    pin: '<path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>'
+    pin: '<path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>',
+    insta: '<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r=".9" fill="currentColor"/>',
+    fb: '<path d="M14 21v-8h3l.5-3.5H14V7.8c0-1 .3-1.8 1.8-1.8h1.8V3a24 24 0 0 0-2.6-.1C12.4 2.9 10.6 4.5 10.6 7.4v2.1H7.6V13h3v8"/>',
+    linkedin: '<rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M7.5 10v7M7.5 7v.01M11.5 17v-7M11.5 13a3 3 0 0 1 6 0v4"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/>',
+    chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>',
+    star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+    store: '<path d="M4 9.5 5.5 4h13L20 9.5M4 9.5V20h16V9.5M4 9.5c0 1.4 1.2 2.5 2.7 2.5s2.6-1.1 2.6-2.5c0 1.4 1.2 2.5 2.7 2.5s2.7-1.1 2.7-2.5c0 1.4 1.2 2.5 2.6 2.5S20 10.9 20 9.5"/><path d="M10 20v-5h4v5"/>',
+    merge: '<path d="M6 4v4a6 6 0 0 0 6 6h6M15 11l3 3-3 3M6 20v-6"/>',
+    chevL: '<path d="M15 6l-6 6 6 6"/>',
+    bars: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'
   };
   const ico = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${P[n] || ''}</svg>`;
   const I = n => `<i data-i="${n}">${ico(n)}</i>`;
@@ -228,12 +239,16 @@
       body: JSON.stringify({ pin: opt.pin || S.pin, action, data: data || {}, light: !!opt.light })
     }).then(r => { if (!r.ok) throw new Error('Server error ' + r.status); return r.json(); }, () => { const e = new Error('No internet'); e.net = true; throw e; })
       .then(res => {
-        if (!res.ok) { const e = new Error(res.error || 'Something went wrong'); e.auth = !!res.auth; throw e; }
+        if (!res.ok) { const e = new Error(res.error || 'Something went wrong'); e.auth = !!res.auth; e.conflict = !!res.conflict; throw e; }
         return res;
       });
   }
   function cacheData() { if (!isDemo() && S.data) store.set('cache', S.data); }
+  const markSrv = l => { if (l) l._srv = l.updatedAt || ''; return l; };
   function applyData(res) {
+    (res.leads || []).forEach(markSrv);
+    if (!res.activities) res.activities = (S.data && S.data.activities) || [];
+    if (!res.lists) res.lists = {};
     S.data = res;
     S.lastSync = Date.now();
     if (res.settings && !S.draft) S.settings = mergeSettings(res.settings);
@@ -279,8 +294,16 @@
       const d = op.data;
       let l = L.find(x => String(x.id) === String(d.id));
       if (!l) { l = { id: d.id, date: d.date || today() }; L.push(l); }
-      Object.keys(d).forEach(k => { if (k !== '_create' && k !== '_row' && k !== 'fuStatus') l[k] = d[k]; });
+      Object.keys(d).forEach(k => { if (k[0] !== '_' && k !== 'fuStatus' && k !== 'channels' && k !== 'dedupeKey') l[k] = d[k]; });
       l.updatedAt = op.at || nowStamp();
+    } else if (op.action === 'logActivity') {
+      const A = S.data.activities || (S.data.activities = []);
+      if (!A.some(a => a.id === op.data.activity.id)) A.push(Object.assign({}, op.data.activity));
+      if (op.data.lead) applyLocal({ action: 'saveLead', data: op.data.lead, at: op.at });
+    } else if (op.action === 'deleteActivity') {
+      S.data.activities = (S.data.activities || []).filter(a => a.id !== op.data.id);
+      S.deletedActs = S.deletedActs || {};
+      S.deletedActs[op.data.id] = 1;
     } else if (op.action === 'deleteLead') {
       S.data.leads = L.filter(x => String(x.id) !== String(op.data.id));
     } else if (op.action === 'saveSettings') {
@@ -306,6 +329,9 @@
     S.flushing = true;
     renderStatus();
     const op = S.queue[0];
+    // Conflict check: server ko batao humne kis version ko edit kiya tha
+    const ld = op.action === 'saveLead' ? op.data : op.action === 'logActivity' ? op.data.lead : null;
+    if (ld && !ld._create) { const cur = findLead(ld.id); if (cur && cur._srv) ld._base = cur._srv; }
     api(op.action, op.data, { light: true }).then(res => {
       S.offline = false;
       S.queue.shift();
@@ -313,13 +339,21 @@
       if (res.leads) { applyData(res); }
       else {
         if (res.serverToday) S.data.serverToday = res.serverToday;
-        if (op.action === 'saveLead' && res.lead) {
-          const oldId = op.data.id;
+        if (op.action === 'logActivity' && res.activity) {
+          const A = S.data.activities || (S.data.activities = []);
+          const i = A.findIndex(a => a.id === res.activity.id);
+          if (i > -1) A[i] = res.activity; else A.push(res.activity);
+          const la = (S.leadActs || {})[res.activity.leadId];
+          if (la && !la.some(a => a.id === res.activity.id)) la.push(res.activity);
+        }
+        if ((op.action === 'saveLead' || op.action === 'logActivity') && res.lead) {
+          markSrv(res.lead);
+          const oldId = (op.action === 'saveLead' ? op.data : op.data.lead).id;
           if (res.savedId && res.savedId !== oldId) S.queue.forEach(q => { if (q.data && q.data.id === oldId) q.data.id = res.savedId; });
           const L = S.data.leads;
           const i = L.findIndex(x => String(x.id) === String(oldId));
           if (i > -1) L[i] = res.lead; else L.push(res.lead);
-          S.queue.forEach(q => { if (q.action === 'saveLead' && q.data.id === res.lead.id) applyLocal(q); });
+          S.queue.forEach(q => { if ((q.action === 'saveLead' && q.data.id === res.lead.id) || (q.action === 'logActivity' && q.data.lead && q.data.lead.id === res.lead.id)) applyLocal(q); });
         }
         if (op.action === 'saveSettings' && res.settings && !S.draft) S.settings = mergeSettings(res.settings);
         S.lastSync = Date.now();
@@ -334,7 +368,8 @@
       if (e.net) { S.offline = true; renderStatus(); setTimeout(processQueue, 15000); return; }
       S.queue.shift(); // server ne mana kiya: is change ko chhodo aur sheet se dobara lo
       store.set('queue', S.queue);
-      toast('Not saved: ' + e.message, true);
+      if (e.conflict) { S.queue = S.queue.filter(q => !((q.action === 'saveLead' && q.data.id === (ld || {}).id) || (q.action === 'logActivity' && q.data.lead && q.data.lead.id === (ld || {}).id))); store.set('queue', S.queue); }
+      toast((e.conflict ? 'Not saved: ' : 'Not saved: ') + e.message, true);
       if (!S.queue.length) sync(true); else processQueue();
     });
   }
@@ -508,12 +543,18 @@
     ['followups', 'Follow-ups', 'bell'],
     ['pipeline', 'Pipeline', 'kanban'],
     ['states', 'Sales by state', 'map'],
-    ['platforms', 'Platforms', 'megaphone'],
+    ['channels', 'Channels', 'chat'],
+    ['analytics', 'Analytics', 'bars'],
+    ['platforms', 'Social & ads', 'megaphone'],
     ['daily', 'Daily Log', 'calendar'],
     ['settings', 'Settings', 'gear']
   ];
   const MOB_NAV = ['dashboard', 'leads', 'followups', 'pipeline'];
-  const currentView = () => { const h = location.hash.replace('#', ''); return NAV.some(n => n[0] === h) ? h : 'dashboard'; };
+  const currentView = () => {
+    const h = decodeURIComponent(location.hash.replace('#', ''));
+    if (h.startsWith('lead/')) { S.leadId = h.slice(5); return 'lead'; }
+    return NAV.some(n => n[0] === h) ? h : 'dashboard';
+  };
   const dueCount = () => leads().filter(l => ['Overdue', 'Today'].includes(fuOf(l))).length;
   function avatarHTML(extra) {
     const s = S.settings;
@@ -530,18 +571,18 @@
     const due = dueCount();
     const s = S.settings;
     const badge = id => (id === 'followups' && due ? `<span class="badge">${due}</span>` : '');
-    const link = n => `<a href="#${n[0]}" class="${v === n[0] ? 'on' : ''}" data-tip="${n[1]}" aria-label="${n[1]}">${I(n[2])}${badge(n[0])}</a>`;
+    const link = n => `<a href="#${n[0]}" class="${v === n[0] || (v === 'lead' && n[0] === 'leads') ? 'on' : ''}" data-tip="${n[1]}" aria-label="${n[1]}">${I(n[2])}${badge(n[0])}</a>`;
     $('#side').innerHTML = `<a href="#dashboard" data-tip="${esc(s.company)}">${logoHTML()}</a>
-      <nav class="rail">${NAV.slice(0, 7).map(link).join('')}</nav>
-      <div class="rail rail-bottom"><span class="sep"></span>${themeBtn('')}${link(NAV[7])}<a href="#settings" data-tip="${esc(s.userName)}" aria-label="Profile">${avatarHTML()}</a></div>`;
+      <nav class="rail">${NAV.filter(n => n[0] !== 'settings').map(link).join('')}</nav>
+      <div class="rail rail-bottom"><span class="sep"></span>${themeBtn('')}${link(NAV.find(n => n[0] === 'settings'))}<a href="#settings" data-tip="${esc(s.userName)}" aria-label="Profile">${avatarHTML()}</a></div>`;
     const bell = `<a class="ibtn" href="#followups" title="Follow-ups">${I('bell')}${due ? `<span class="dot">${due}</span>` : ''}</a>`;
     $('#topRight').innerHTML = `<span class="status-slot"></span><button class="ibtn" data-act="sync" title="Sync">${I('sync')}</button>${themeBtn()}${bell}
       <button class="btn orange" data-act="new-lead">${I('plus')} New lead</button>
       <a class="profile" href="#settings">${avatarHTML('lg')}<span class="pt"><small>${esc(s.company)}</small><b>${esc(s.userName)}</b></span></a>`;
     $('#mobTop').innerHTML = `<a class="brand" href="#dashboard">${logoHTML()}<span class="bt">${esc(s.company)}</span></a>
       <div style="display:flex;gap:8px;align-items:center"><span class="status-slot"></span>${themeBtn()}${bell}</div>`;
-    const moreOn = !MOB_NAV.includes(v);
-    $('#bottomnav').innerHTML = MOB_NAV.map(id => { const n = NAV.find(x => x[0] === id); return `<a href="#${id}" class="${v === id ? 'on' : ''}">${I(n[2])}<span>${n[1]}</span>${badge(id)}</a>`; }).join('') +
+    const moreOn = !MOB_NAV.includes(v) && v !== 'lead';
+    $('#bottomnav').innerHTML = MOB_NAV.map(id => { const n = NAV.find(x => x[0] === id); return `<a href="#${id}" class="${v === id || (v === 'lead' && id === 'leads') ? 'on' : ''}">${I(n[2])}<span>${n[1]}</span>${badge(id)}</a>`; }).join('') +
       `<button class="${moreOn ? 'on' : ''}" data-act="more">${I('more')}<span>More</span></button>`;
     const gs = $('#globalSearch');
     if (document.activeElement !== gs) gs.value = S.search;
@@ -560,7 +601,7 @@
     const el = $('#view');
     if (!S.data) { el.innerHTML = skeleton(); return; }
     const v = currentView();
-    const views = { dashboard: viewDashboard, leads: viewLeads, followups: viewFollowups, pipeline: viewPipeline, states: viewStates, platforms: viewPlatforms, daily: viewDaily, settings: viewSettings };
+    const views = { lead: viewLead, channels: viewChannels, analytics: viewAnalytics, dashboard: viewDashboard, leads: viewLeads, followups: viewFollowups, pipeline: viewPipeline, states: viewStates, platforms: viewPlatforms, daily: viewDaily, settings: viewSettings };
     el.innerHTML = views[v]();
     paintIcons(el);
   }
@@ -644,7 +685,7 @@
     return `<div class="glass card"><div class="card-h"><span class="cap">Recent activity</span><a class="more" href="#leads">See all ${I('chevR')}</a></div>
       ${L.length ? `<div class="feed">${L.map(l => {
         const note = String(l.notes || '').split(' | ')[0] || `${l.stage || 'New'}${l.interest ? ' · ' + l.interest : ''}${l.callStatus ? ' · ' + l.callStatus : ''}`;
-        return `<div class="feed-item" data-act="edit-lead" data-id="${esc(l.id)}"><b>${esc(l.business)}</b><p>${esc(note)}</p><span class="t">${esc(timeAgo(l.updatedAt))}<span class="dotc" style="background:${fuOf(l) === 'Overdue' ? '#E5383B' : interestColor(l.interest)}"></span></span></div>`;
+        return `<div class="feed-item" data-act="open-lead" data-id="${esc(l.id)}"><b>${esc(l.business)}</b><p>${esc(note)}</p><span class="t">${esc(timeAgo(l.updatedAt))}<span class="dotc" style="background:${fuOf(l) === 'Overdue' ? '#E5383B' : interestColor(l.interest)}"></span></span></div>`;
       }).join('')}</div>` : '<div class="empty">Updates you make will show up here.</div>'}</div>`;
   }
   function niceMax(v) { if (v <= 4) return 4; const p = Math.pow(10, Math.floor(Math.log10(v))); const m = Math.ceil(v / p); return (m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; }
@@ -840,6 +881,7 @@
   /* ================= leads ================= */
   const FILTERS = [
     ['all', 'All', () => true],
+    ['never', 'Never contacted', l => isOpen(l) && !l.lastContact && (!l.callStatus || l.callStatus === 'Not called')],
     ['due', 'Today + overdue', l => ['Today', 'Overdue'].includes(fuOf(l))],
     ['hot', 'Hot', l => l.interest === 'Hot' && isOpen(l)],
     ['new', 'Not called', l => !l.callStatus || l.callStatus === 'Not called'],
@@ -855,7 +897,7 @@
     return leads().filter(f)
       .filter(l => !S.stageFilter || (l.stage || 'New') === S.stageFilter)
       .filter(l => !S.stateFilter || l.state === S.stateFilter)
-      .filter(l => !q || [l.business, l.contact, l.phone, l.city, l.state, l.source, l.type, l.id, l.notes].join(' ').toLowerCase().includes(q))
+      .filter(l => !q || [l.business, l.contact, l.phone, l.whatsapp, l.altPhone, l.email, l.instagram, l.website, l.area, l.address, l.city, l.state, l.source, l.type, l.segment, l.id, l.notes].join(' ').toLowerCase().includes(q))
       .sort((a, b) => (rank[fuOf(a)] - rank[fuOf(b)]) || String(a.nextFollowUp || '9').localeCompare(String(b.nextFollowUp || '9')) || String(b.date).localeCompare(String(a.date)));
   }
   function fuPill(l) {
@@ -868,24 +910,24 @@
   function actBtns(l, small) {
     const tel = telLink(l.phone);
     if (small) {
-      return `<div class="row-act">${tel ? `<a class="ibtn" href="${tel}" title="Call">${I('phone')}</a>` : ''}${l.phone ? `<button class="ibtn wa" data-act="wa" data-id="${esc(l.id)}" title="WhatsApp">${I('wa')}</button>` : ''}<button class="ibtn ok" data-act="call-done" data-id="${esc(l.id)}" title="Call done">${I('check')}</button></div>`;
+      return `<div class="row-act">${tel ? `<a class="ibtn" href="${tel}" title="Call">${I('phone')}</a>` : ''}${l.phone ? `<button class="ibtn wa" data-act="wa" data-id="${esc(l.id)}" title="WhatsApp">${I('wa')}</button>` : ''}<button class="ibtn ok" data-act="log" data-id="${esc(l.id)}" title="Log activity">${I('plus')}</button></div>`;
     }
     return `<div class="acts">${tel ? `<a class="act" href="${tel}">${I('phone')}Call</a>` : `<span class="act" style="opacity:.4">${I('phone')}Call</span>`}
       ${l.phone ? `<button class="act wa" data-act="wa" data-id="${esc(l.id)}">${I('wa')}WhatsApp</button>` : `<span class="act" style="opacity:.4">${I('wa')}WhatsApp</span>`}
-      <button class="act done" data-act="call-done" data-id="${esc(l.id)}">${I('check')}Call done</button>
-      <button class="act" data-act="edit-lead" data-id="${esc(l.id)}" aria-label="Edit">${I('edit')}</button></div>`;
+      <button class="act done" data-act="log" data-id="${esc(l.id)}">${I('plus')}Log activity</button>
+      <button class="act" data-act="open-lead" data-id="${esc(l.id)}" aria-label="Open">${I('chevR')}</button></div>`;
   }
   function leadTable(list, compact) {
     return `<table><thead><tr><th>Name</th>${compact ? '' : '<th>Phone</th><th>Location</th><th>Source</th>'}<th>Interest</th><th>Stage</th><th>Follow-up</th>${compact ? '' : '<th class="num">Value</th>'}<th class="num"></th></tr></thead><tbody>
-      ${list.map(l => `<tr><td class="clickable" data-act="edit-lead" data-id="${esc(l.id)}"><div class="nm">${esc(l.business)}</div><div class="sub">${esc(l.contact || '')}${compact && l.city ? ' · ' + esc(l.city) : ''}</div></td>
+      ${list.map(l => `<tr><td class="clickable" data-act="open-lead" data-id="${esc(l.id)}"><div class="nm">${esc(l.business)}</div><div class="sub">${esc(l.contact || '')}${compact && l.city ? ' · ' + esc(l.city) : ''}${l.lastPlatform ? ' · ' + esc(l.lastPlatform) + ' ' + esc(fmtD(l.lastContact)) : ''}</div>${compact ? '' : `<div class="lis">${linkIcons(l)}</div>`}</td>
           ${compact ? '' : `<td class="sub">${esc(l.phone || '')}</td><td><div>${esc(l.city || '')}</div><div class="sub">${esc(l.state || '')}</div></td><td class="sub">${esc(l.source || '')}</td>`}
           <td>${l.interest ? `<span class="pill ${cls(l.interest)}">${esc(l.interest)}</span>` : ''}</td><td>${stagePill(l)}</td><td>${fuPill(l)}</td>
           ${compact ? '' : `<td class="num"><b>${leadValue(l) ? money(leadValue(l)) : ''}</b></td>`}<td class="num">${actBtns(l, true)}</td></tr>`).join('')}</tbody></table>`;
   }
   function leadCard(l) {
-    return `<article class="glass lcard"><div class="top" data-act="edit-lead" data-id="${esc(l.id)}"><div><h3>${esc(l.business)}</h3><p>${esc([l.contact, l.city, l.state].filter(Boolean).join(' · '))}</p></div>${l.interest ? `<span class="pill ${cls(l.interest)}">${esc(l.interest)}</span>` : ''}</div>
+    return `<article class="glass lcard"><div class="top" data-act="open-lead" data-id="${esc(l.id)}"><div><h3>${esc(l.business)}</h3><p>${esc([l.contact, l.city, l.state].filter(Boolean).join(' · '))}</p></div>${l.interest ? `<span class="pill ${cls(l.interest)}">${esc(l.interest)}</span>` : ''}</div>
       <div class="meta">${stagePill(l)}${fuPill(l)}${l.source ? `<span class="pill">${esc(l.source)}</span>` : ''}${leadValue(l) ? `<span class="amt">${money(leadValue(l))}</span>` : ''}</div>
-      ${l.notes ? `<p class="note">${esc(l.notes)}</p>` : ''}${actBtns(l)}</article>`;
+      ${linkIcons(l) ? `<div class="lis">${linkIcons(l)}</div>` : ''}${l.notes ? `<p class="note">${esc(l.notes)}</p>` : ''}${actBtns(l)}</article>`;
   }
   function viewLeads() {
     const all = leads();
@@ -914,7 +956,7 @@
       ['Next 7 days', open.filter(l => l.nextFollowUp > t && l.nextFollowUp <= addDays(t, 7)).sort(by), '', 'Nothing planned for next week.'],
       ['No follow-up date', open.filter(l => !l.nextFollowUp && l.callStatus && l.callStatus !== 'Not called'), '', '']
     ];
-    return '<div class="page-h"><div><h1>Follow-ups</h1><p>Tap "Call done" after each call and pick the next date.</p></div></div>' +
+    return '<div class="page-h"><div><h1>Follow-ups</h1><p>Tap + after each call or DM, write what you learned and pick the next date.</p></div></div>' +
       groups.filter(g => g[1].length || g[3]).map(g => `<div class="grp-t ${g[2]}">${g[0]} <span class="n">${g[1].length}</span></div>` +
         (g[1].length ? (isMobile() ? `<div class="lead-cards">${g[1].map(leadCard).join('')}</div>` : `<div class="glass card" style="padding:6px 8px"><div class="tbl-wrap">${leadTable(g[1])}</div></div>`) : `<p class="muted" style="margin:0">${g[3]}</p>`)).join('');
   }
@@ -989,7 +1031,7 @@
 
   /* ================= settings ================= */
   const TABS = [['appearance', 'Appearance', 'palette'], ['dashboard', 'Dashboard', 'layout'], ['business', 'Business', 'briefcase'], ['lists', 'Dropdown lists', 'list'], ['security', 'Security', 'shield'], ['connection', 'Connection', 'link']];
-  const LIST_KEYS = [['sources', 'Lead sources / platforms'], ['stages', 'Stages'], ['types', 'Business types'], ['products', 'Product interest'], ['callStatuses', 'Call status'], ['interests', 'Interest level'], ['lostReasons', 'Lost reasons'], ['states', 'States (used by the map)']];
+  const LIST_KEYS = [['sources', 'Lead sources / platforms'], ['stages', 'Stages'], ['types', 'Business types'], ['products', 'Product interest'], ['callStatuses', 'Call status'], ['interests', 'Interest level'], ['lostReasons', 'Lost reasons'], ['states', 'States (used by the map)'], ['platforms', 'Activity platforms (Channels page)'], ['outcomes', 'Activity results']];
   function viewSettings() {
     if (!S.draft) S.draft = JSON.parse(JSON.stringify(S.settings));
     const d = S.draft;
@@ -1088,6 +1130,319 @@
     });
   }
 
+  /* ================= v4: links, activities, channels, analytics ================= */
+  const SEGMENTS = ['Cafe Chair Buyer', 'Office Chair Buyer', 'Chair Parts Buyer', 'Designer', 'Architect'];
+  const PRIORITIES = ['A', 'B', 'C'];
+  const BIZ_STATUS = ['Opening soon', 'New (under 6 months)', 'Running', 'Renovation', 'Expanding'];
+  const DECISION = ['Owner', 'Manager', 'Purchase', 'Procurement', 'Admin', 'Facility', 'Principal', 'Director', 'Designer', 'Architect', 'Unknown'];
+  const DEF_PLATFORMS = ['Call', 'WhatsApp', 'Instagram DM', 'Facebook', 'JustDial', 'IndiaMART', 'Email', 'Visit / Meeting', 'LinkedIn'];
+  const DEF_OUTCOMES = ['No reply', 'Replied', 'Interested', 'Catalog sent', 'Quote asked', 'Meeting fixed', 'Call back later', 'Not interested', 'Order confirmed'];
+  const POSITIVE = ['Replied', 'Interested', 'Catalog sent', 'Quote asked', 'Meeting fixed', 'Order confirmed'];
+  const platformsList = () => ((S.data && S.data.lists.platforms) || []).length ? S.data.lists.platforms : DEF_PLATFORMS;
+  const outcomesList = () => ((S.data && S.data.lists.outcomes) || []).length ? S.data.lists.outcomes : DEF_OUTCOMES;
+  const acts = () => (S.data && S.data.activities) || [];
+  const safeHref = u => (/^(https?:\/\/|tel:|mailto:)/i.test(String(u || '').trim()) ? String(u).trim() : '');
+  const isLinkedIn = u => /linkedin\.com/i.test(u || '');
+  const PMETA = {
+    'Call': { i: 'phone', c: '#2563EB', link: l => telLink(l.phone) },
+    'WhatsApp': { i: 'wa', c: '#16A34A', link: l => (waNumber(l.whatsapp || l.phone).length >= 12 ? 'https://wa.me/' + waNumber(l.whatsapp || l.phone) : '') },
+    'Instagram DM': { i: 'insta', c: '#DB2777', link: l => safeHref(l.instagram) },
+    'Facebook': { i: 'fb', c: '#1D4ED8', link: l => (isLinkedIn(l.facebook) ? '' : safeHref(l.facebook)) },
+    'JustDial': { i: 'star', c: '#F59E0B', link: l => safeHref(l.justdial) },
+    'IndiaMART': { i: 'store', c: '#7C3AED', link: l => safeHref(l.indiamart) },
+    'Email': { i: 'mail', c: '#0EA5E9', link: l => (l.email ? 'mailto:' + l.email : '') },
+    'Visit / Meeting': { i: 'pin', c: '#059669', link: l => safeHref(l.maps) || (l.address ? 'https://maps.google.com/?q=' + encodeURIComponent(l.address) : '') },
+    'LinkedIn': { i: 'linkedin', c: '#0A66C2', link: l => (isLinkedIn(l.facebook) ? safeHref(l.facebook) : '') }
+  };
+  const pmeta = p => PMETA[p] || { i: 'chat', c: hashColor(p), link: () => '' };
+  const pIcon = (p, size) => `<span class="pdot" style="background:${pmeta(p).c}${size ? ';width:' + size + 'px;height:' + size + 'px' : ''}">${ico(pmeta(p).i)}</span>`;
+
+  // Links: "@brewcafe" -> https://instagram.com/brewcafe, "brew.in" -> https://brew.in
+  function normLink(key, v) {
+    v = String(v || '').trim();
+    if (!v) return '';
+    if (key === 'email') return v.replace(/^mailto:/i, '').toLowerCase();
+    if (key === 'instagram') {
+      const h = /^@?([A-Za-z0-9_.]{2,30})$/.exec(v);
+      if (h) return 'https://instagram.com/' + h[1];
+    }
+    if (['website', 'instagram', 'facebook', 'justdial', 'indiamart', 'maps'].includes(key)) {
+      v = v.replace(/\s+/g, '');
+      if (!/^https?:\/\//i.test(v)) v = 'https://' + v.replace(/^\/+/, '');
+    }
+    return v;
+  }
+  const last10 = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 10 ? d.slice(-10) : ''; };
+  const igHandle = v => { const m = /instagram\.com\/([A-Za-z0-9_.]+)/i.exec(v || '') || /^@?([A-Za-z0-9_.]{2,30})$/.exec(String(v || '').trim()); return m ? m[1].toLowerCase() : ''; };
+  const SHARED_HOSTS = /(instagram|facebook|justdial|indiamart|google|goo\.gl|wa\.me|whatsapp|linktr\.ee|linkedin|zomato|swiggy|youtube)\./i;
+  const domainOf = v => { try { const h = new URL(normLink('website', v)).hostname.replace(/^www\./, '').toLowerCase(); return SHARED_HOSTS.test(h + '.') ? '' : h; } catch (e) { return ''; } };
+  const normName = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+  function findDupes(d, exceptId) {
+    const phones = [d.phone, d.whatsapp, d.altPhone].map(last10).filter(Boolean);
+    const ig = igHandle(d.instagram), dom = domainOf(d.website), nm = normName(d.business), city = normName(d.city);
+    const out = [];
+    leads().forEach(l => {
+      if (exceptId && String(l.id) === String(exceptId)) return;
+      const why = [];
+      const lp = [l.phone, l.whatsapp, l.altPhone].map(last10).filter(Boolean);
+      if (phones.some(p => lp.includes(p))) why.push('same phone');
+      if (ig && igHandle(l.instagram) === ig) why.push('same Instagram');
+      if (dom && domainOf(l.website) === dom) why.push('same website');
+      if (nm.length > 3 && normName(l.business) === nm && (!city || !l.city || normName(l.city) === city)) why.push('same name' + (city && l.city ? ' and city' : ''));
+      if (why.length) out.push({ l, why });
+    });
+    return out;
+  }
+  function dupeModal(d, dupes) {
+    S.pendingLead = d;
+    openModal(`<div class="m-head"><div><h2>Already in your list?</h2><p>${esc(d.business)} looks like a lead you already have.</p></div><button type="button" class="ibtn" data-act="close-modal">${I('x')}</button></div>
+      <div class="dupes">${dupes.slice(0, 4).map(x => `<div class="dupe"><div><b>${esc(x.l.business)}</b><small>${esc([x.l.id, x.l.city, x.l.phone].filter(Boolean).join(' · '))}</small><span class="pill Today">${esc(x.why.join(', '))}</span></div>
+        <div class="dupe-b"><button class="btn primary sm" data-act="dupe-merge" data-id="${esc(x.l.id)}">${I('merge')} Add info to this lead</button><button class="btn line sm" data-act="open-lead" data-id="${esc(x.l.id)}">Open</button></div></div>`).join('')}</div>
+      <p class="hint">"Add info" only fills the empty fields of the old lead and keeps your notes. Nothing is overwritten.</p>
+      <div class="m-foot"><span class="sp"></span><button type="button" class="btn line" data-act="close-modal">Cancel</button><button type="button" class="btn line" data-act="dupe-new">Save as new lead</button></div>`);
+  }
+  function mergeInto(l, d) {
+    const skip = ['id', '_create', 'date', 'business', 'stage', 'callStatus', 'calls', 'notes', 'updatedAt'];
+    const patch = { id: l.id, business: l.business };
+    Object.keys(d).forEach(k => { if (!skip.includes(k) && d[k] !== '' && d[k] != null && (l[k] === '' || l[k] == null)) patch[k] = d[k]; });
+    if (d.notes && !String(l.notes || '').includes(d.notes)) patch.notes = (l.notes ? l.notes + ' | ' : '') + d.notes;
+    const n = Object.keys(patch).length - 2;
+    if (n) saveLeadPatch(patch, `Added ${plural(n, 'detail')} to ${l.business}`); else toast('Nothing new to add');
+  }
+
+  /* ---------- activities ---------- */
+  const actSort = (a, b) => String(b.date).localeCompare(String(a.date)) || String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+  function leadActs(id) {
+    const map = {};
+    ((S.leadActs || {})[id] || []).forEach(a => { map[a.id] = a; });
+    acts().forEach(a => { if (String(a.leadId) === String(id)) map[a.id] = a; });
+    return Object.values(map).filter(a => !(S.deletedActs || {})[a.id]).sort(actSort);
+  }
+  function loadLeadActs(id) {
+    S.leadActs = S.leadActs || {};
+    if (isDemo() || S.leadActs[id] || S.offline) return;
+    S.leadActs[id] = [];
+    api('leadActivities', { id }).then(res => { S.leadActs[id] = res.activities || []; if (currentView() === 'lead' && S.leadId === id) render(); }).catch(() => { delete S.leadActs[id]; });
+  }
+  const newActId = () => 'A' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 4).toUpperCase();
+  // Result se stage ka sujhav
+  function suggestStage(l, result) {
+    const st = l.stage || 'New';
+    if (result === 'Order confirmed') return 'Won';
+    if (result === 'Not interested') return st === 'Won' ? st : 'Lost';
+    if (result === 'Catalog sent' && ['New', 'Contacted'].includes(st)) return 'Catalog sent';
+    if (['Replied', 'Interested', 'Quote asked', 'Meeting fixed', 'Call back later'].includes(result) && st === 'New') return 'Contacted';
+    return st;
+  }
+  function actForm(l, platform) {
+    const L = S.data.lists;
+    const p = platform || l.lastPlatform || platformsList()[0];
+    const res0 = '';
+    openModal(`<form id="actForm" data-id="${esc(l.id)}">
+      <div class="m-head"><div><h2>Log activity</h2><p>${esc(l.business)}${l.lastContact ? ' · last contact ' + esc(fmtD(l.lastContact)) + (l.lastPlatform ? ' on ' + esc(l.lastPlatform) : '') : ' · first contact'}</p></div><button type="button" class="ibtn" data-act="close-modal">${I('x')}</button></div>
+      <div class="fsec"><span class="cap">Where</span><input type="hidden" name="platform" value="${esc(p)}">
+        <div class="pchips">${platformsList().map(x => `<button type="button" class="pchip${x === p ? ' on' : ''}" data-pick-plat="${esc(x)}">${pIcon(x)}${esc(x)}</button>`).join('')}</div>
+        <div class="f2"><label class="field"><span>Direction</span><select name="direction"><option>Outgoing</option><option>Incoming</option></select></label>
+          <label class="field"><span>Result</span>${select('result', outcomesList(), res0, true)}</label></div>
+        <div id="callFields" class="${p === 'Call' ? '' : 'hidden'}"><label class="field"><span>Call status</span>${select('callStatus', (L.callStatuses || []).filter(x => x !== 'Not called'), l.callStatus && l.callStatus !== 'Not called' ? l.callStatus : 'Connected')}</label></div>
+        <label class="field"><span>What did you send / what info did you get?</span><textarea name="info" rows="3" placeholder="e.g. Sent catalog. Owner wants 40 wooden chairs, opening in Jan, budget 2,500 per chair"></textarea></label></div>
+      <div class="fsec"><span class="cap">Next step</span>
+        <div class="f2"><label class="field"><span>Next action</span><input name="nextAction" placeholder="e.g. Send quote, call owner"></label><label class="field"><span>Next date</span><input type="date" name="nextDate" value="${esc(addDays(today(), 2))}"></label></div>${quickDates('nextDate')}</div>
+      <details class="fsec more-sec"${l.stage === 'New' || !l.interest ? '' : ''}><summary><span class="cap">Update lead</span><em>interest, stage, quote</em></summary>
+        <div class="f2"><label class="field"><span>Interest level</span>${select('interest', L.interests, l.interest || '', true)}</label><label class="field"><span>Stage</span>${select('stage', L.stages, l.stage || 'New')}</label></div>
+        <div id="wonFields" class="f2 hidden"><label class="field"><span>Order value (₹)</span><input type="number" min="0" name="orderValue" value="${esc(l.orderValue || l.quote || '')}"></label><label class="field"><span>Order date</span><input type="date" name="orderDate" value="${esc(l.orderDate || today())}"></label></div>
+        <div id="quoteField" class="hidden"><label class="field"><span>Quote value (₹)</span><input type="number" min="0" name="quote" value="${esc(l.quote || '')}"></label></div>
+        <div id="lostField" class="hidden"><label class="field"><span>Lost reason</span>${select('lostReason', L.lostReasons, l.lostReason || '', true)}</label></div></details>
+      <div class="m-foot"><span class="sp"></span><button type="button" class="btn line" data-act="close-modal">Cancel</button><button class="btn primary" type="submit">${I('check')} Save</button></div></form>`);
+    toggleStageFields($('#actForm'));
+  }
+  function submitActivity(form) {
+    const l = findLead(form.dataset.id);
+    if (!l) return;
+    const d = formData(form);
+    if (!d.platform) { toast('Pick a platform', true); return; }
+    const t = today();
+    const activity = { id: newActId(), date: t, leadId: l.id, platform: d.platform, direction: d.direction, info: d.info, result: d.result, nextAction: d.nextAction, nextDate: d.nextDate, createdAt: nowStamp() };
+    const lead = { id: l.id, business: l.business, lastContact: t, lastPlatform: d.platform };
+    if (!l.firstSource) lead.firstSource = d.platform;
+    if (d.nextDate) lead.nextFollowUp = d.nextDate;
+    if (d.interest !== (l.interest || '')) lead.interest = d.interest;
+    if (d.result === 'Not interested' && !d.interest) lead.interest = 'Not interested';
+    if (d.stage && d.stage !== (l.stage || 'New')) lead.stage = d.stage;
+    const st = lead.stage || l.stage;
+    if (st === 'Won') { lead.orderValue = d.orderValue; lead.orderDate = d.orderDate || t; lead.nextFollowUp = ''; }
+    if ((st === 'Quotation sent' || st === 'Negotiation') && d.quote) lead.quote = d.quote;
+    if (st === 'Lost') { lead.lostReason = d.lostReason; lead.nextFollowUp = ''; }
+    if (d.platform === 'Call') { lead.calls = num(l.calls) + 1; lead.lastCall = t; lead.callStatus = d.callStatus || 'Connected'; }
+    else if (!l.callStatus || l.callStatus === 'Not called') { /* DM se bhi lead "contacted" maana jaaye */ }
+    closeModal();
+    enqueue('logActivity', { activity, lead }, `${d.platform} activity saved`);
+  }
+
+  /* ---------- lead profile ---------- */
+  const LINKS = [
+    ['phone', 'Call', 'phone', l => telLink(l.phone)], ['whatsapp', 'WhatsApp', 'wa', l => PMETA.WhatsApp.link(l)],
+    ['altPhone', 'Alt phone', 'phone', l => telLink(l.altPhone)], ['email', 'Email', 'mail', l => (l.email ? 'mailto:' + l.email : '')],
+    ['website', 'Website', 'globe', l => safeHref(l.website)], ['instagram', 'Instagram', 'insta', l => safeHref(l.instagram)],
+    ['facebook', 'Facebook', 'fb', l => safeHref(l.facebook)], ['justdial', 'JustDial', 'star', l => safeHref(l.justdial)],
+    ['indiamart', 'IndiaMART', 'store', l => safeHref(l.indiamart)], ['maps', 'Maps', 'pin', l => PMETA['Visit / Meeting'].link(l)]
+  ];
+  const linkIcons = l => LINKS.slice(4).map(x => { const h = x[3](l); return h ? `<a class="li" href="${esc(h)}" target="_blank" rel="noopener" title="${x[0] === 'facebook' && isLinkedIn(l.facebook) ? 'LinkedIn' : x[1]}">${ico(x[0] === 'facebook' && isLinkedIn(l.facebook) ? 'linkedin' : x[2])}</a>` : ''; }).join('');
+  function tlItem(a) {
+    const res = a.result ? `<span class="pill ${POSITIVE.includes(a.result) ? 'Won' : a.result === 'Not interested' ? 'Lost' : ''}">${esc(a.result)}</span>` : '';
+    const time = a.createdAt && String(a.createdAt).length > 10 ? ' · ' + String(a.createdAt).slice(11, 16) : '';
+    return `<div class="tl-item">${pIcon(a.platform)}<div class="tl-b"><div class="tl-h"><b>${esc(a.platform)}</b><span class="dir ${a.direction === 'Incoming' ? 'in' : ''}">${a.direction === 'Incoming' ? 'Incoming' : 'Outgoing'}</span>${res}<span class="sp"></span><small>${esc(fmtD(a.date))}${esc(time)}</small>
+      <button class="tl-del" data-act="act-del" data-aid="${esc(a.id)}" title="Delete">${I('x')}</button></div>
+      ${a.info ? `<p>${esc(a.info)}</p>` : ''}${a.nextAction || a.nextDate ? `<div class="tl-next">${I('arrowR')}${esc(a.nextAction || 'Follow up')}${a.nextDate ? ' · ' + esc(fmtD(a.nextDate)) : ''}</div>` : ''}</div></div>`;
+  }
+  function viewLead() {
+    const l = findLead(S.leadId);
+    if (!l) return `<div class="page-h"><div><a class="back" href="#leads">${I('chevL')} Leads</a><h1>Lead not found</h1><p>It may have been deleted or merged.</p></div></div>`;
+    loadLeadActs(l.id);
+    const list = leadActs(l.id);
+    const links = LINKS.map(x => { const h = x[3](l); if (!h) return ''; const li = x[0] === 'facebook' && isLinkedIn(l.facebook); return `<a class="lnk" href="${esc(h)}" target="_blank" rel="noopener">${I(li ? 'linkedin' : x[2])}${li ? 'LinkedIn' : x[1]}</a>`; }).join('');
+    const kv = (k, v) => (v === '' || v == null ? '' : `<div><span>${k}</span><b>${esc(v)}</b></div>`);
+    const extra = ((S.data.leadFields || []).filter(f => f.key.startsWith('col:'))).map(f => kv(f.label, l[f.key])).join('');
+    const info = [kv('Contact', l.contact), kv('Phone', l.phone), kv('Decision maker', l.decisionMaker), kv('Business type', l.type), kv('Segment', l.segment), kv('Business status', l.bizStatus), kv('Opening date', fmtD(l.openingDate)),
+      kv('Area', l.area), kv('City', [l.city, l.state].filter(Boolean).join(', ')), kv('Address', l.address), kv('Size / seats', l.size), kv('Rating', l.rating), kv('Product', l.product), kv('Approx qty', l.qty),
+      kv('Lead source', l.source), kv('First contact on', l.firstSource), kv('Total calls', num(l.calls) || ''), kv('Date added', fmtD(l.date)), kv('Contact channels', l.channels ? l.channels + ' of 10' : ''), extra].join('');
+    const deal = [kv('Quote', num(l.quote) ? money(l.quote) : ''), kv('Order value', num(l.orderValue) ? money(l.orderValue) : ''), kv('Order date', fmtD(l.orderDate)), kv('Lost reason', l.lostReason)].join('');
+    const quick = platformsList().slice(0, 6).map(p => `<button class="qp" data-act="log" data-id="${esc(l.id)}" data-p="${esc(p)}" title="Log ${esc(p)}">${pIcon(p, 26)}</button>`).join('');
+    const timeline = `<div class="glass card"><div class="card-h"><span class="cap">Timeline · ${list.length}</span><div class="qps">${quick}</div></div>
+      ${list.length ? `<div class="tl">${list.map(tlItem).join('')}</div>` : `<div class="empty">No activity yet. Tap a platform above after you call, DM or meet them.</div>`}</div>`;
+    const right = `<div class="glass card"><div class="card-h"><span class="cap">Details</span><button class="more" data-act="edit-lead" data-id="${esc(l.id)}">${I('edit')} Edit</button></div><div class="kv">${info || '<div class="muted">No details yet.</div>'}</div></div>
+      ${deal ? `<div class="glass card"><div class="card-h"><span class="cap">Deal</span></div><div class="kv">${deal}</div></div>` : ''}
+      ${l.notes ? `<div class="glass card"><div class="card-h"><span class="cap">Notes</span></div><p class="note-full">${esc(l.notes)}</p></div>` : ''}`;
+    return `<div class="page-h"><div><a class="back" href="#leads" data-act="back">${I('chevL')} Leads</a><h1>${esc(l.business)}</h1><p>${esc([l.contact, l.area, l.city, l.state].filter(Boolean).join(' · '))} · ${esc(l.id)}${l.updatedAt ? ' · updated ' + esc(timeAgo(l.updatedAt)) : ''}</p></div>
+        <div class="ph-act"><button class="btn line" data-act="edit-lead" data-id="${esc(l.id)}">${I('edit')} Edit</button><button class="btn orange" data-act="log" data-id="${esc(l.id)}">${I('plus')} Log activity</button></div></div>
+      <div class="meta-row">${l.interest ? `<span class="pill ${cls(l.interest)}">${esc(l.interest)}</span>` : ''}${stagePill(l)}${fuPill(l)}${l.priority ? `<span class="pill">Priority ${esc(l.priority)}</span>` : ''}${l.lastPlatform ? `<span class="pill">Last: ${esc(l.lastPlatform)}${l.lastContact ? ' · ' + esc(fmtD(l.lastContact)) : ''}</span>` : '<span class="pill Today">Never contacted</span>'}</div>
+      ${links ? `<div class="lnks">${links}</div>` : `<div class="lnks"><button class="lnk add" data-act="edit-lead" data-id="${esc(l.id)}">${I('plus')} Add website, Instagram, address...</button></div>`}
+      ${isMobile() ? timeline + right : `<div class="dash"><div class="col">${timeline}</div><div class="col">${right}</div></div>`}`;
+  }
+
+  /* ---------- channels ---------- */
+  function chanStats(p, since) {
+    const A = acts().filter(a => a.platform === p && (!since || a.date >= since));
+    const reached = new Set(A.map(a => a.leadId));
+    const replied = new Set(A.filter(a => a.direction === 'Incoming' || POSITIVE.includes(a.result)).map(a => a.leadId));
+    return { A, total: A.length, reached: reached.size, replied: replied.size, positive: A.filter(a => POSITIVE.includes(a.result)).length, rate: reached.size ? replied.size / reached.size : 0 };
+  }
+  function chanRow(l, sub, p) {
+    const h = p ? pmeta(p).link(l) : '';
+    return `<div class="crow"><div class="cr-m clickable" data-act="open-lead" data-id="${esc(l.id)}"><b>${esc(l.business)}</b><small>${esc(sub)}</small></div>
+      <div class="cr-a">${h ? `<a class="ibtn" href="${esc(h)}" target="_blank" rel="noopener" title="Open ${esc(p)}">${I('ext')}</a>` : ''}<button class="ibtn ok" data-act="log" data-id="${esc(l.id)}" data-p="${esc(p || '')}" title="Log activity">${I('plus')}</button></div></div>`;
+  }
+  const listCard = (title, rows, empty, more) => `<div class="glass card"><div class="card-h"><span class="cap">${title} · ${rows.length}</span>${more || ''}</div>${rows.length ? `<div class="clist">${rows.slice(0, 25).join('')}</div>${rows.length > 25 ? `<p class="hint">+${rows.length - 25} more</p>` : ''}` : `<div class="empty">${empty}</div>`}</div>`;
+  function viewChannels() {
+    const P = platformsList();
+    const ch = P.includes(S.chan) ? S.chan : 'all';
+    const since = addDays(today(), -29);
+    const tabs = `<div class="fchips"><button class="fchip${ch === 'all' ? ' on' : ''}" data-chan="all">All channels</button>${P.map(p => `<button class="fchip${ch === p ? ' on' : ''}" data-chan="${esc(p)}">${pIcon(p, 18)}${esc(p)} <b>${chanStats(p, since).total}</b></button>`).join('')}</div>`;
+    const head = `<div class="page-h"><div><h1>Channels</h1><p>Every call, DM and visit, per platform. Last 30 days. All of it is saved in the Activity Log sheet and the platform tabs.</p></div></div>`;
+    const open = leads().filter(isOpen);
+    const everOn = p => { const s = new Set(acts().filter(a => a.platform === p).map(a => String(a.leadId))); leads().forEach(l => { if (l.lastPlatform === p) s.add(String(l.id)); }); return s; };
+    if (ch === 'all') {
+      const cards = P.map(p => {
+        const s = chanStats(p, since), on = everOn(p);
+        const todo = open.filter(l => pmeta(p).link(l) && !on.has(String(l.id))).length;
+        return `<button class="glass card ccard" data-chan="${esc(p)}"><div class="cc-h">${pIcon(p, 30)}<b>${esc(p)}</b></div>
+          <div class="cc-n"><div><b>${s.total}</b><span>activities</span></div><div><b>${s.reached}</b><span>reached</span></div><div><b>${s.replied}</b><span>replied</span></div></div>
+          <div class="cc-f"><span>${s.reached ? Math.round(s.rate * 100) + '% reply rate' : 'No outreach yet'}</span>${todo ? `<span class="pill Today">${todo} to contact</span>` : ''}</div></button>`;
+      }).join('');
+      const recent = acts().slice().sort(actSort).slice(0, 15).map(a => { const l = findLead(a.leadId); return l ? `<div class="feed-item" data-act="open-lead" data-id="${esc(l.id)}"><b>${esc(l.business)}</b><p>${esc(a.platform)} · ${esc(a.result || a.direction)}${a.info ? ' · ' + esc(a.info) : ''}</p><span class="t">${esc(fmtD(a.date))}${pIcon(a.platform, 18)}</span></div>` : ''; }).join('');
+      return head + tabs + `<div class="cgrid">${cards}</div><div class="glass card"><div class="card-h"><span class="cap">Latest activity</span></div>${recent ? `<div class="feed">${recent}</div>` : '<div class="empty">Open a lead and tap "Log activity" after you call or DM them.</div>'}</div>`;
+    }
+    const p = ch, s = chanStats(p, since), on = everOn(p), t = today();
+    const tile = (label, v, ic, hl) => `<div class="glass card tile${hl ? ' hl' : ''}"><div class="row"><span class="ico">${I(ic)}</span><span class="cap">${label}</span></div><div class="v">${v}</div></div>`;
+    const tiles = `<div class="tiles">${tile('Activities', s.total, 'chat')}${tile('Leads reached', s.reached, 'users')}${tile('Replied', s.replied, 'check')}${tile('Reply rate', s.reached ? Math.round(s.rate * 100) + '%' : '–', 'trend', true)}</div>`;
+    const prioRank = l => ({ A: 0, B: 1, C: 2 }[l.priority] ?? 3);
+    const todo = open.filter(l => pmeta(p).link(l) && !on.has(String(l.id))).sort((a, b) => prioRank(a) - prioRank(b) || String(b.date).localeCompare(String(a.date)))
+      .map(l => chanRow(l, [l.priority ? 'Priority ' + l.priority : '', l.type, l.city].filter(Boolean).join(' · '), p));
+    const lastOn = {};
+    acts().filter(a => a.platform === p).sort(actSort).forEach(a => { if (!lastOn[a.leadId]) lastOn[a.leadId] = a; });
+    const waiting = Object.values(lastOn).filter(a => a.direction !== 'Incoming' && (!a.result || a.result === 'No reply') && a.date <= addDays(t, -2))
+      .map(a => findLead(a.leadId)).filter(l => l && isOpen(l)).map(l => chanRow(l, `Sent ${fmtD(lastOn[l.id].date)}${lastOn[l.id].info ? ' · ' + lastOn[l.id].info : ''}`, p));
+    const due = open.filter(l => l.lastPlatform === p && l.nextFollowUp && l.nextFollowUp <= t).sort((a, b) => String(a.nextFollowUp).localeCompare(String(b.nextFollowUp)))
+      .map(l => chanRow(l, (l.nextFollowUp < t ? 'Overdue · ' : 'Today · ') + fmtD(l.nextFollowUp), p));
+    const recent = s.A.slice().sort(actSort).slice(0, 30).map(a => { const l = findLead(a.leadId); return l ? `<div class="feed-item" data-act="open-lead" data-id="${esc(l.id)}"><b>${esc(l.business)}</b><p>${esc(a.direction)}${a.result ? ' · ' + esc(a.result) : ''}${a.info ? ' · ' + esc(a.info) : ''}</p><span class="t">${esc(fmtD(a.date))}</span></div>` : ''; }).join('');
+    const noLink = p === 'Call' || p === 'WhatsApp' ? 'phone number' : p === 'Email' ? 'email' : p === 'Visit / Meeting' ? 'address or Maps link' : p + ' link';
+    const left = listCard('To contact', todo, `No open lead with a ${esc(noLink)} is waiting. Add links in a lead's Edit form.`, '') + listCard('Waiting for reply', waiting, 'No one is waiting. Messages with no reply for 2+ days show here.');
+    const right = listCard('Follow-up due', due, 'No follow-ups due on this channel.') + `<div class="glass card"><div class="card-h"><span class="cap">Recent on ${esc(p)}</span></div>${recent ? `<div class="feed">${recent}</div>` : '<div class="empty">Nothing in the last 90 days.</div>'}</div>`;
+    return head + tabs + tiles + (isMobile() ? left + right : `<div class="row2">${'<div class="col">' + left + '</div><div class="col">' + right + '</div>'}</div>`);
+  }
+
+  /* ---------- analytics ---------- */
+  function heatmap(list) {
+    const H0 = 8, H1 = 22, days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const g = days.map(() => new Array(H1 - H0 + 1).fill(0));
+    list.forEach(a => {
+      const m = /^(\d{4}-\d{2}-\d{2})T(\d{2})/.exec(a.createdAt || '');
+      if (!m) return;
+      const h = +m[2]; if (h < H0 || h > H1) return;
+      const dw = (new Date(m[1] + 'T00:00:00').getDay() + 6) % 7;
+      g[dw][h - H0]++;
+    });
+    const max = Math.max(1, ...g.flat());
+    let best = null;
+    g.forEach((r, d) => r.forEach((v, h) => { if (v && (!best || v > best.v)) best = { v, d, h }; }));
+    const lab = h => (h % 12 || 12) + (h < 12 ? 'a' : 'p');
+    return { html: `<div class="heat"><div class="hr"><span></span>${g[0].map((_, i) => `<em>${i % 2 === 0 ? lab(H0 + i) : ''}</em>`).join('')}</div>
+      ${g.map((r, d) => `<div class="hr"><span>${days[d]}</span>${r.map((v, i) => `<i title="${days[d]} ${lab(H0 + i)}: ${v}" style="opacity:${v ? .18 + .82 * v / max : 1};background:${v ? 'var(--accent)' : 'var(--line)'}"></i>`).join('')}</div>`).join('')}</div>`,
+      best: best ? `${days[best.d]} around ${lab(H0 + best.h)}` : '' };
+  }
+  function monthBars(L, A) {
+    const t = today(); const months = [];
+    for (let i = 5; i >= 0; i--) { const d = new Date(t.slice(0, 7) + '-01T00:00:00'); d.setMonth(d.getMonth() - i); months.push(localISO(d).slice(0, 7)); }
+    const rows = months.map(m => ({ m, leads: L.filter(l => String(l.date).startsWith(m)).length, won: L.filter(l => l.stage === 'Won' && String(l.orderDate).startsWith(m)).length, acts: A.filter(a => String(a.date).startsWith(m)).length, rev: L.filter(l => l.stage === 'Won' && String(l.orderDate).startsWith(m)).reduce((s, l) => s + num(l.orderValue), 0) }));
+    const W = 600, H = 200, pb = 34, pt = 8, pl = 30, max = niceMax(Math.max(1, ...rows.map(r => Math.max(r.leads, r.acts))));
+    const bw = (W - pl) / rows.length, y = v => pt + (H - pt - pb) * (1 - v / max);
+    const grid = [0, .5, 1].map(f => `<line x1="${pl}" x2="${W}" y1="${y(max * f)}" y2="${y(max * f)}"/><text x="0" y="${y(max * f) + 3}">${Math.round(max * f)}</text>`).join('');
+    const ser = [['acts', 'Activities', S.settings.accent], ['leads', 'New leads', '#94A3B8'], ['won', 'Won', S.settings.highlight]];
+    const bars = rows.map((r, i) => ser.map((s, j) => { const w = bw * .2, x = pl + i * bw + bw * .17 + j * (w + 2); return `<rect x="${x}" y="${y(r[s[0]])}" width="${w}" height="${Math.max(0, H - pb - y(r[s[0]]))}" rx="2" fill="${s[2]}"><title>${MON[+r.m.slice(5) - 1]}: ${r[s[0]]} ${s[1].toLowerCase()}</title></rect>`; }).join('') +
+      `<text x="${pl + i * bw + bw / 2}" y="${H - 18}" text-anchor="middle">${MON[+r.m.slice(5) - 1]}</text><text x="${pl + i * bw + bw / 2}" y="${H - 4}" text-anchor="middle">${r.rev ? money(r.rev) : ''}</text>`).join('');
+    return `<div class="glass card chart"><div class="card-h"><span class="cap">Last 6 months</span></div><svg viewBox="0 0 ${W} ${H}"><g class="grid">${grid}</g>${bars}</svg>
+      <div class="legend-inline">${ser.map(s => `<span><span class="dotc" style="background:${s[2]};border-radius:2px"></span>${s[1]}</span>`).join('')}<span>Revenue under each month</span></div></div>`;
+  }
+  function viewAnalytics() {
+    const R = ranges(S.period).cur;
+    const L = leads(), A = acts();
+    const AR = A.filter(a => inR(a.date, R)), LR = L.filter(l => inR(l.date, R));
+    const firstAct = {};
+    A.forEach(a => { if (!firstAct[a.leadId] || a.date < firstAct[a.leadId]) firstAct[a.leadId] = a.date; });
+    const dd = (a, b) => Math.max(0, Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000));
+    const avg = arr => (arr.length ? arr.reduce((s, x) => s + x, 0) / arr.length : null);
+    const toFirst = avg(LR.filter(l => l.date && (firstAct[l.id] || l.lastContact)).map(l => dd(l.date, firstAct[l.id] || l.lastContact)));
+    const wonR = L.filter(l => l.stage === 'Won' && inR(l.orderDate, R));
+    const toWin = avg(wonR.filter(l => l.date && l.orderDate).map(l => dd(l.date, l.orderDate)));
+    const reached = new Set(AR.map(a => a.leadId));
+    const replied = new Set(AR.filter(a => a.direction === 'Incoming' || POSITIVE.includes(a.result)).map(a => a.leadId));
+    const tile = (label, v, sub, ic, hl) => `<div class="glass card tile${hl ? ' hl' : ''}"><div class="row"><span class="ico">${I(ic)}</span><span class="cap">${label}</span></div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+    const tiles = `<div class="tiles">${tile('Activities', AR.length, `${reached.size} leads reached`, 'chat')}${tile('Reply rate', reached.size ? Math.round([...replied].filter(x => reached.has(x)).length / reached.size * 100) + '%' : '–', `${replied.size} leads replied`, 'trend')}
+      ${tile('Days to first contact', toFirst == null ? '–' : trim1(toFirst), 'average, after adding a lead', 'bell')}${tile('Days to win', toWin == null ? '–' : trim1(toWin), `${plural(wonR.length, 'order')} · ${money(wonR.reduce((s, l) => s + num(l.orderValue), 0))}`, 'rupee', true)}</div>`;
+    // Channel comparison
+    const leadWonBy = {};
+    L.filter(l => l.stage === 'Won' && inR(l.orderDate, R)).forEach(l => { const k = l.lastPlatform || '—'; leadWonBy[k] = (leadWonBy[k] || 0) + 1; });
+    const chRows = platformsList().map(p => { const s = AR.filter(a => a.platform === p); const re = new Set(s.map(a => a.leadId)); const rp = new Set(s.filter(a => a.direction === 'Incoming' || POSITIVE.includes(a.result)).map(a => a.leadId)); return { p, n: s.length, re: re.size, rp: rp.size, pos: s.filter(a => POSITIVE.includes(a.result)).length, won: leadWonBy[p] || 0, rate: re.size ? [...rp].filter(x => re.has(x)).length / re.size : 0 }; }).filter(r => r.n || r.won);
+    const chTable = `<div class="glass card"><div class="card-h"><span class="cap">Channel comparison</span><a class="more" href="#channels">Channels ${I('chevR')}</a></div>${chRows.length ? `<div class="tbl-wrap"><table><thead><tr><th>Channel</th><th class="num">Activities</th><th class="num">Reached</th><th class="num">Replied</th><th class="num">Reply rate</th><th class="num">Positive</th><th class="num" title="Orders where this was the last channel used">Won</th></tr></thead><tbody>
+      ${chRows.sort((a, b) => b.n - a.n).map(r => `<tr class="clickable" data-chan="${esc(r.p)}"><td><span class="pcell">${pIcon(r.p, 20)}${esc(r.p)}</span></td><td class="num">${r.n}</td><td class="num">${r.re}</td><td class="num">${r.rp}</td><td class="num"><b>${r.re ? Math.round(r.rate * 100) + '%' : '–'}</b></td><td class="num">${r.pos}</td><td class="num">${r.won}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Log activities on leads to compare channels.</div>'}</div>`;
+    // First source / type / segment performance
+    const perf = (keyFn, title, note) => {
+      const g = {};
+      LR.forEach(l => { const k = keyFn(l) || 'Not set'; const x = g[k] = g[k] || { k, n: 0, c: 0, w: 0, rev: 0 }; x.n++; if (l.lastContact || firstAct[l.id] || (l.callStatus && l.callStatus !== 'Not called')) x.c++; if (l.stage === 'Won') { x.w++; x.rev += num(l.orderValue); } });
+      const rows = Object.values(g).sort((a, b) => b.n - a.n);
+      const max = Math.max(1, ...rows.map(r => r.n));
+      return `<div class="glass card"><div class="card-h"><span class="cap">${title}</span>${note ? `<span class="hint">${note}</span>` : ''}</div>${rows.length ? `<div class="hbars">${rows.slice(0, 10).map((r, i) => `<div class="hbar"><span title="${esc(r.k)}">${esc(r.k)}</span><span class="tr"><span style="width:${r.n / max * 100}%;background:${COLORS[i % COLORS.length]}"></span></span><em>${plural(r.n, 'lead')} · ${r.w} won${r.n ? ' · ' + Math.round(r.w / r.n * 100) + '%' : ''}${r.rev ? ' · ' + money(r.rev) : ''}</em></div>`).join('')}</div>` : '<div class="empty">No leads in this period.</div>'}</div>`;
+    };
+    const hm = heatmap(A.filter(a => a.direction === 'Incoming' || POSITIVE.includes(a.result)).length >= 5 ? A.filter(a => a.direction === 'Incoming' || POSITIVE.includes(a.result)) : A);
+    const heatCard = `<div class="glass card"><div class="card-h"><span class="cap">Best time to reach out</span></div>${hm.best ? `<p class="hint" style="margin:0 0 10px">Most ${A.filter(a => a.direction === 'Incoming' || POSITIVE.includes(a.result)).length >= 5 ? 'replies' : 'activity'}: <b>${esc(hm.best)}</b> (last 90 days)</p>` : ''}${hm.html}</div>`;
+    const hasSeg = L.some(l => l.segment);
+    return `<div class="page-h"><div><h1>Analytics</h1><p>How each channel, source and business type is working.</p></div>${periodSeg()}</div>${tiles}${chTable}
+      ${isMobile() ? monthBars(L, A) + heatCard : `<div class="row2">${monthBars(L, A)}${heatCard}</div>`}
+      <div class="row2">${perf(l => l.firstSource || l.source, 'Where leads came from', 'first contact, else lead source')}${perf(l => l.type, 'Business type conversion')}</div>
+      ${hasSeg ? `<div class="row2">${perf(l => l.segment, 'Segment')}${perf(l => l.priority ? 'Priority ' + l.priority : '', 'Priority')}</div>` : ''}`;
+  }
+
   /* ================= modals ================= */
   function select(name, opts, val, blank) {
     opts = (opts || []).slice();
@@ -1109,7 +1464,7 @@
     const isNew = !l;
     l = l || { date: today(), stage: 'New', callStatus: 'Not called', calls: 0 };
     const L = S.data.lists;
-    const f = (n, label, type, extra) => `<label class="field"><span>${label}</span><input name="${n}" type="${type || 'text'}" value="${esc(l[n] == null ? '' : l[n])}"${extra || ''}></label>`;
+    const f = (n, label, type, extra) => `<label class="field"><span>${label}</span><input name="${esc(n)}" type="${type || 'text'}" value="${esc(l[n] == null ? '' : l[n])}"${extra || ''}></label>`;
     const s = (n, label, opts) => `<label class="field"><span>${label}</span>${select(n, opts, l[n] || '', true)}</label>`;
     openModal(`<form id="leadForm" data-id="${esc(l.id || '')}">
       <div class="m-head"><div><h2>${isNew ? 'New lead' : esc(l.business)}</h2><p>${isNew ? 'A new row is added to your sheet on save' : esc(l.id) + (l.updatedAt ? ' · updated ' + esc(timeAgo(l.updatedAt)) : '')}</p></div><button type="button" class="ibtn" data-act="close-modal">${I('x')}</button></div>
@@ -1125,26 +1480,21 @@
       <div class="fsec"><span class="cap">Deal</span>
         <div class="f2">${f('quote', 'Quote value (₹)', 'number', ' inputmode="numeric" min="0"')}${f('orderValue', 'Order value (₹)', 'number', ' inputmode="numeric" min="0"')}</div>
         <div class="f2">${f('orderDate', 'Order date', 'date')}${s('lostReason', 'Lost reason', L.lostReasons)}</div></div>
+      <details class="fsec more-sec"${['website', 'instagram', 'facebook', 'justdial', 'indiamart', 'maps', 'email', 'whatsapp', 'address', 'area'].some(k => l[k]) || isNew ? ' open' : ''}><summary><span class="cap">Links and address</span><em>website, Instagram, JustDial...</em></summary>
+        <div class="f2">${f('whatsapp', 'WhatsApp (if different)', 'tel', ' inputmode="tel"')}${f('altPhone', 'Alt phone / landline', 'tel', ' inputmode="tel"')}</div>
+        <div class="f2">${f('email', 'Email', 'text', ' inputmode="email"')}${f('website', 'Website', 'text', ' inputmode="url" placeholder="brewcafe.in"')}</div>
+        <div class="f2">${f('instagram', 'Instagram', 'text', ' placeholder="@handle or link"')}${f('facebook', 'Facebook / LinkedIn', 'text', ' inputmode="url"')}</div>
+        <div class="f2">${f('justdial', 'JustDial link', 'text', ' inputmode="url"')}${f('indiamart', 'IndiaMART link', 'text', ' inputmode="url"')}</div>
+        <div class="f2">${f('maps', 'Google Maps link', 'text', ' inputmode="url"')}${f('area', 'Area / locality')}</div>
+        <label class="field"><span>Full address</span><textarea name="address" rows="2">${esc(l.address || '')}</textarea></label></details>
+      <details class="fsec more-sec"${['segment', 'priority', 'bizStatus', 'decisionMaker', 'size', 'rating', 'openingDate', 'firstSource'].some(k => l[k]) ? ' open' : ''}><summary><span class="cap">Profile</span><em>segment, priority, decision maker...</em></summary>
+        <div class="f2">${s('segment', 'Segment', SEGMENTS)}${s('priority', 'Priority', PRIORITIES)}</div>
+        <div class="f2">${s('bizStatus', 'Business status', BIZ_STATUS)}${f('openingDate', 'Opening date', 'date')}</div>
+        <div class="f2">${s('decisionMaker', 'Decision maker', DECISION)}${f('size', 'Size / seats / staff')}</div>
+        <div class="f2">${f('rating', 'Rating (reviews)', 'text', ' placeholder="4.3 (210)"')}${s('firstSource', 'First contact on', platformsList())}</div>
+        ${((S.data.leadFields || []).filter(x => x.key.startsWith('col:') && !x.readonly)).map(x => f(x.key, esc(x.label))).join('')}</details>
       <div class="fsec"><span class="cap">Notes</span><label class="field"><textarea name="notes" rows="3" placeholder="Anything to remember about this lead">${esc(l.notes || '')}</textarea></label>${f('date', 'Date added', 'date')}</div>
       <div class="m-foot">${isNew ? '' : `<button type="button" class="btn danger sm" data-act="delete-lead" data-id="${esc(l.id)}">${I('trash')}</button>`}<span class="sp"></span><button type="button" class="btn line" data-act="close-modal">Cancel</button><button class="btn primary" type="submit">Save</button></div></form>`);
-  }
-  function callDoneForm(l) {
-    const L = S.data.lists;
-    const st = !l.stage || l.stage === 'New' ? 'Contacted' : l.stage;
-    openModal(`<form id="callForm" data-id="${esc(l.id)}">
-      <div class="m-head"><div><h2>Call done</h2><p>${esc(l.business)} · ${num(l.calls)} calls so far</p></div><button type="button" class="ibtn" data-act="close-modal">${I('x')}</button></div>
-      <div class="fsec">
-        <div class="f2"><label class="field"><span>Call status</span>${select('callStatus', (L.callStatuses || []).filter(x => x !== 'Not called'), l.callStatus && l.callStatus !== 'Not called' ? l.callStatus : 'Connected')}</label>
-          <label class="field"><span>Interest level</span>${select('interest', L.interests, l.interest || '', true)}</label></div>
-        <label class="field"><span>Stage</span>${select('stage', L.stages, st)}</label>
-        <div id="wonFields" class="f2 ${st === 'Won' ? '' : 'hidden'}"><label class="field"><span>Order value (₹)</span><input type="number" min="0" name="orderValue" value="${esc(l.orderValue || l.quote || '')}"></label><label class="field"><span>Order date</span><input type="date" name="orderDate" value="${esc(l.orderDate || today())}"></label></div>
-        <div id="quoteField" class="${st === 'Quotation sent' || st === 'Negotiation' ? '' : 'hidden'}"><label class="field"><span>Quote value (₹)</span><input type="number" min="0" name="quote" value="${esc(l.quote || '')}"></label></div>
-        <div id="lostField" class="${st === 'Lost' ? '' : 'hidden'}"><label class="field"><span>Lost reason</span>${select('lostReason', L.lostReasons, l.lostReason || '', true)}</label></div>
-        <label class="field"><span>Next follow-up</span><input type="date" name="nextFollowUp" value="${esc(addDays(today(), 2))}"></label>
-        ${quickDates('nextFollowUp')}
-        <label class="field"><span>What happened on this call?</span><input name="note" placeholder="e.g. sent catalogue, asked for a lower rate"></label>
-      </div>
-      <div class="m-foot"><span class="sp"></span><button type="button" class="btn line" data-act="close-modal">Cancel</button><button class="btn primary" type="submit">${I('check')} Save</button></div></form>`);
   }
   function toggleStageFields(form) {
     const st = form.querySelector('[name=stage]').value;
@@ -1211,6 +1561,16 @@
       return;
     }
 
+    const pp = e.target.closest('[data-pick-plat]');
+    if (pp) {
+      const form = pp.closest('form');
+      form.querySelector('[name=platform]').value = pp.dataset.pickPlat;
+      form.querySelectorAll('[data-pick-plat]').forEach(b => b.classList.toggle('on', b === pp));
+      const cf = form.querySelector('#callFields'); if (cf) cf.classList.toggle('hidden', pp.dataset.pickPlat !== 'Call');
+      return;
+    }
+    const chn = e.target.closest('[data-chan]');
+    if (chn) { S.chan = chn.dataset.chan; go('channels'); return; }
     const t = e.target.closest('[data-act],[data-filter],[data-step],[data-days],[data-period],[data-metric],[data-tab],[data-set],[data-bg],[data-color],[data-move]');
     if (!t) return;
     const ds = t.dataset;
@@ -1249,7 +1609,12 @@
     if (t.tagName === 'A' && t.getAttribute('href') === '#') e.preventDefault();
     if (act === 'new-lead') leadForm(null);
     else if (act === 'edit-lead') { const l = findLead(ds.id); if (l) leadForm(l); }
-    else if (act === 'call-done') { const l = findLead(ds.id); if (l) callDoneForm(l); }
+    else if (act === 'open-lead') { closeModal(); location.hash = 'lead/' + encodeURIComponent(ds.id); }
+    else if (act === 'back') { if (history.length > 1 && S.cameFrom) { e.preventDefault(); history.back(); } }
+    else if (act === 'log' || act === 'call-done') { const l = findLead(ds.id); if (l) actForm(l, act === 'call-done' ? 'Call' : ds.p); }
+    else if (act === 'act-del') { if (confirm('Delete this activity from the sheet?')) enqueue('deleteActivity', { id: ds.aid }, 'Activity deleted'); }
+    else if (act === 'dupe-merge') { const l = findLead(ds.id); const d = S.pendingLead; closeModal(); if (l && d) { mergeInto(l, d); location.hash = 'lead/' + encodeURIComponent(l.id); } S.pendingLead = null; }
+    else if (act === 'dupe-new') { const d = S.pendingLead; closeModal(); S.pendingLead = null; if (d) saveLeadPatch(d, 'Lead added'); }
     else if (act === 'move-lead') { const l = findLead(ds.id); if (l) moveForm(l); }
     else if (act === 'wa') { const l = findLead(ds.id); if (l) waPicker(l); }
     else if (act === 'wa-send') {
@@ -1373,7 +1738,16 @@
 
   document.addEventListener('change', e => {
     const t = e.target;
-    if (t.name === 'stage' && t.closest('#callForm')) toggleStageFields(t.closest('form'));
+    if (t.name === 'stage' && t.closest('#actForm')) toggleStageFields(t.closest('form'));
+    if (t.name === 'result' && t.closest('#actForm')) {
+      const form = t.closest('form'), l = findLead(form.dataset.id);
+      if (l) {
+        const st = suggestStage(l, t.value), sel = form.querySelector('[name=stage]');
+        if (sel.value !== st) { sel.value = st; toggleStageFields(form); if (st !== (l.stage || 'New')) form.querySelector('.more-sec').open = true; }
+        if (t.value === 'Not interested' || t.value === 'Order confirmed') form.querySelector('[name=nextDate]').value = '';
+        if (t.value === 'Replied' || t.value === 'Interested') form.querySelector('[name=direction]').value = 'Incoming';
+      }
+    }
     if (t.id === 'dailyDate') { S.dailyDate = t.value; render(); }
     if (t.dataset.card) { const c = S.draft.cards.find(x => x.id === t.dataset.card); if (c) c.on = t.checked; }
     if (t.dataset.select) S.draft[t.dataset.select] = num(t.value);
@@ -1404,22 +1778,22 @@
     if (form.id === 'leadForm') {
       const d = formData(form);
       if (!d.business) { toast('Business name is required', true); return; }
-      if (form.dataset.id) d.id = form.dataset.id;
-      else { d.id = nextLeadId(); d._create = true; if (!d.date) d.date = today(); }
+      ['website', 'instagram', 'facebook', 'justdial', 'indiamart', 'maps', 'email'].forEach(k => { if (k in d) d[k] = normLink(k, d[k]); });
+      if (form.dataset.id) {
+        const l = findLead(form.dataset.id);
+        const patch = { id: l.id, business: d.business };
+        Object.keys(d).forEach(k => { if (String(d[k]) !== String(l[k] == null ? '' : l[k])) patch[k] = d[k]; });
+        closeModal();
+        if (Object.keys(patch).length > 2 || patch.business !== l.business) saveLeadPatch(patch, 'Lead updated');
+        return;
+      }
+      d.id = nextLeadId(); d._create = true; if (!d.date) d.date = today();
+      const dupes = findDupes(d);
+      if (dupes.length) { dupeModal(d, dupes); return; }
       closeModal();
-      saveLeadPatch(d, form.dataset.id ? 'Lead updated' : 'Lead added');
+      saveLeadPatch(d, 'Lead added');
     }
-    if (form.id === 'callForm') {
-      const l = findLead(form.dataset.id);
-      const d = formData(form);
-      const patch = { id: l.id, business: l.business, callStatus: d.callStatus, interest: d.interest, stage: d.stage, lastCall: today(), nextFollowUp: d.nextFollowUp, calls: num(l.calls) + 1 };
-      if (d.note) patch.notes = fmtD(today()) + ': ' + d.note + (l.notes ? ' | ' + l.notes : '');
-      if (d.stage === 'Won') { patch.orderValue = d.orderValue; patch.orderDate = d.orderDate || today(); patch.nextFollowUp = ''; }
-      if (d.stage === 'Quotation sent' || d.stage === 'Negotiation') patch.quote = d.quote;
-      if (d.stage === 'Lost') { patch.lostReason = d.lostReason; patch.nextFollowUp = ''; }
-      closeModal();
-      saveLeadPatch(patch, 'Call saved');
-    }
+    if (form.id === 'actForm') submitActivity(form);
     if (form.id === 'moveForm') {
       const l = findLead(form.dataset.id);
       const d = formData(form);
@@ -1474,7 +1848,9 @@
 
   window.addEventListener('hashchange', () => {
     const v = currentView();
-    if (v !== 'leads') { S.stageFilter = ''; S.stateFilter = ''; S.leadLimit = 0; }
+    S.cameFrom = S.lastView && S.lastView !== 'lead';
+    S.lastView = v;
+    if (v !== 'leads' && v !== 'lead') { S.stageFilter = ''; S.stateFilter = ''; S.leadLimit = 0; }
     if (v !== 'settings' && S.draft) { S.draft = null; applyLook(S.settings); S.period = S.settings.period; S.mapMetric = S.settings.mapMetric; }
     render();
     window.scrollTo(0, 0);

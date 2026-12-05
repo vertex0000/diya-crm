@@ -51,3 +51,17 @@ The site loads `app.min.js` and `style.min.css`. After editing `app.js` or `styl
 - Pick the State from the dropdown so the India map can count it.
 
 Map data: DataMeet (github.com/datameet/maps), simplified.
+
+
+## v4: links, Activity Log, Channels, Analytics
+
+- Every lead has link and address fields (website, Instagram, JustDial, IndiaMART, Maps, email, WhatsApp, full address) and profile fields (segment, priority, decision maker).
+- Open a lead to see its profile and timeline. Tap **Log activity** after any call, DM, email or visit. It is saved as a row in the **Activity Log** tab and updates the lead (last contact, next follow-up, stage).
+- Platform tabs in the sheet (Calls, WhatsApp, Instagram, ...) fill themselves from the Activity Log. Do not type in them.
+- **Channels** page: per platform, who to contact, who has not replied, follow-ups due.
+- **Analytics** page: channel comparison, reply rate, best time to reach out, monthly trend, source and business-type conversion.
+- New leads are checked for duplicates (phone, Instagram, website, name + city).
+- Apps Script v4 finds columns by header name, so you can add new columns to the Leads tab. Columns with a formula in the header row are never written.
+- If a lead was changed in the sheet after the website loaded it, the website refuses to overwrite it and loads the latest data.
+
+After updating `apps-script/Code.gs`: paste it in Apps Script, then Deploy > Manage deployments > Edit > Version: New version > Deploy.
