@@ -1,4 +1,4 @@
-/* Demo mode: sheet ke bina website try karne ke liye. Data sirf is browser me rehta hai. */
+/* Demo mode: try the website without a sheet. Data lives only in this browser tab. */
 (function () {
   const LISTS = {
     types: ['Cafe', 'Restaurant', 'Hotel / Resort', 'Cloud kitchen', 'Bakery / Dessert shop', 'Corporate office', 'Coworking space', 'School / College / Coaching', 'Hospital / Clinic', 'Interior designer / Architect', 'Furniture dealer', 'Other'],
@@ -8,7 +8,8 @@
     interests: ['Hot', 'Warm', 'Cold', 'Not interested'],
     stages: ['New', 'Contacted', 'Catalog sent', 'Quotation sent', 'Negotiation', 'Won', 'Lost'],
     lostReasons: ['Price high', 'Bought elsewhere', 'Just checking', 'Project delayed', 'Quality concern', 'Delivery time', 'No response', 'Other'],
-    dialTarget: 60
+    dialTarget: 60,
+    states: ["Andaman and Nicobar Islands", "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chandigarh", "Chhattisgarh", "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jammu and Kashmir", "Jharkhand", "Karnataka", "Kerala", "Ladakh", "Lakshadweep", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Puducherry", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal"]
   };
 
   function iso(d) {
@@ -48,10 +49,10 @@
     ['LinkedIn', 'Connected', 'Hot', 'Won', 310000, 295000, null, 5],
     ['Referral', 'Connected', 'Warm', 'Quotation sent', 450000, '', -2, 2],
     ['Google Maps', 'No answer', '', 'New', '', '', 0, 1],
-    ['IndiaMART', 'Connected', 'Warm', 'Catalog sent', '', '', 3, 2],
+    ['IndiaMART', 'Connected', 'Hot', 'Won', 140000, 132000, null, 3],
     ['Google Maps', 'Connected', 'Not interested', 'Lost', '', '', null, 2],
     ['Instagram', 'Busy / switched off', '', 'New', '', '', 1, 1],
-    ['Instagram', 'Connected', 'Hot', 'Catalog sent', '', '', 1, 2],
+    ['Instagram', 'Connected', 'Hot', 'Won', 66000, 62000, null, 3],
     ['JustDial', 'Not called', '', 'New', '', '', null, 0],
     ['Referral', 'Connected', 'Warm', 'Quotation sent', 180000, '', 5, 3],
     ['Facebook', 'Connected', 'Cold', 'Lost', '', '', null, 2],
@@ -68,8 +69,9 @@
       source: p[0], callStatus: p[1], interest: p[2], stage: p[3], quote: p[4], orderValue: p[5],
       lastCall: p[7] ? addDays(TODAY, -1 - (i % 3)) : '', nextFollowUp: p[6] === null ? '' : addDays(TODAY, p[6]),
       calls: p[7], lostReason: p[3] === 'Lost' ? (i % 2 ? 'Price high' : 'Bought elsewhere') : '',
-      notes: i % 3 === 0 ? 'Catalog WhatsApp pe bheja, owner se baat hui.' : '',
-      orderDate: p[3] === 'Won' ? addDays(TODAY, -i % 6) : '', id: 'L' + ('000' + (i + 1)).slice(-4), updatedAt: ''
+      notes: ['Sent catalog on WhatsApp, owner liked the wooden range.', 'Asked for a better rate on 40 chairs.', '', 'Visiting the showroom next week.', 'Wants delivery before opening date.', ''][i % 6],
+      orderDate: p[3] === 'Won' ? addDays(TODAY, -(i % 6) - (i > 10 ? 35 : 0)) : '', id: 'L' + ('000' + (i + 1)).slice(-4),
+      updatedAt: addDays(TODAY, -(i % 8)) + 'T' + String(9 + i % 9).padStart(2, '0') + ':' + String((i * 13) % 60).padStart(2, '0')
     };
   });
 
@@ -87,7 +89,7 @@
     daily.push({ date: d, dials: 40 + (i * 9) % 25, connected: 12 + (i * 5) % 9, hotWarm: 2 + i % 4, catalogs: 3 + i % 5, quotes: i % 3, orders: i === 2 ? 1 : 0, orderValue: i === 2 ? 84000 : 0, notes: '' });
   }
 
-  const db = { leads: leads, platforms: platforms, daily: daily, lists: JSON.parse(JSON.stringify(LISTS)) };
+  const db = { leads: leads, platforms: platforms, daily: daily, lists: JSON.parse(JSON.stringify(LISTS)), settings: { revenueTarget: 1000000 } };
 
   function fuStatus(l) {
     if (!l.business) return '';
@@ -100,48 +102,6 @@
   const n = function (v) { return Number(v) || 0; };
   const count = function (arr, f) { return arr.filter(f).length; };
   const sum = function (arr, f, k) { return arr.filter(f).reduce(function (a, x) { return a + n(x[k]); }, 0); };
-
-  function dashboard() {
-    const L = db.leads;
-    const won = function (l) { return l.stage === 'Won'; };
-    const mStart = TODAY.slice(0, 8) + '01';
-    const k = {};
-    k.totalLeads = L.length;
-    k.called = count(L, function (l) { return l.callStatus && l.callStatus !== 'Not called'; });
-    k.connected = count(L, function (l) { return l.interest; });
-    k.connectRate = k.called ? k.connected / k.called : 0;
-    k.hot = count(L, function (l) { return l.interest === 'Hot'; });
-    k.warm = count(L, function (l) { return l.interest === 'Warm'; });
-    k.cold = count(L, function (l) { return l.interest === 'Cold'; });
-    k.notInterested = count(L, function (l) { return l.interest === 'Not interested'; });
-    k.won = count(L, won);
-    k.lost = count(L, function (l) { return l.stage === 'Lost'; });
-    k.conversion = k.totalLeads ? k.won / k.totalLeads : 0;
-    k.revenue = sum(L, won, 'orderValue');
-    k.aov = k.won ? k.revenue / k.won : 0;
-    k.openQuotes = sum(L, function (l) { return l.stage === 'Quotation sent' || l.stage === 'Negotiation'; }, 'quote');
-    k.fuToday = count(L, function (l) { return fuStatus(l) === 'Today'; });
-    k.fuOverdue = count(L, function (l) { return fuStatus(l) === 'Overdue'; });
-    k.adSpend = db.platforms.reduce(function (a, p) { return a + n(p.adSpend); }, 0);
-    k.adPerLead = k.totalLeads ? k.adSpend / k.totalLeads : 0;
-    k.dials = db.daily.reduce(function (a, d) { return a + n(d.dials); }, 0);
-    k.avgDials = db.daily.length ? k.dials / db.daily.length : 0;
-    k.dials7 = db.daily.filter(function (d) { return d.date >= addDays(TODAY, -6); }).reduce(function (a, d) { return a + n(d.dials); }, 0);
-    k.monthLeads = count(L, function (l) { return l.date >= mStart && l.date <= TODAY.slice(0, 8) + '31'; });
-    k.monthOrders = count(L, function (l) { return won(l) && l.orderDate >= mStart; });
-    k.monthRevenue = sum(L, function (l) { return won(l) && l.orderDate >= mStart; }, 'orderValue');
-
-    const sources = db.lists.sources.map(function (s) {
-      const f = function (l) { return l.source === s; };
-      const leadsN = count(L, f), wonN = count(L, function (l) { return f(l) && won(l); });
-      const ad = db.platforms.filter(function (p) { return p.platform === s; }).reduce(function (a, p) { return a + n(p.adSpend); }, 0);
-      return { name: s, leads: leadsN, connected: count(L, function (l) { return f(l) && l.interest; }), hot: count(L, function (l) { return f(l) && l.interest === 'Hot'; }), won: wonN, revenue: sum(L, function (l) { return f(l) && won(l); }, 'orderValue'), conversion: leadsN ? wonN / leadsN : 0, adSpend: ad, cpl: leadsN ? ad / leadsN : 0 };
-    });
-    const stages = db.lists.stages.map(function (s) { return { name: s, leads: count(L, function (l) { return l.stage === s; }), value: sum(L, function (l) { return l.stage === s; }, 'quote') }; });
-    const types = db.lists.types.map(function (t) { return { name: t, leads: count(L, function (l) { return l.type === t; }), hot: count(L, function (l) { return l.type === t && l.interest === 'Hot'; }), won: count(L, function (l) { return l.type === t && won(l); }), revenue: sum(L, function (l) { return l.type === t && won(l); }, 'orderValue') }; });
-    const lost = db.lists.lostReasons.map(function (r) { return { name: r, count: count(L, function (l) { return l.lostReason === r; }) }; });
-    return { kpis: k, sources: sources, stages: stages, types: types, lost: lost };
-  }
 
   function platRows() {
     return db.platforms.map(function (p, i) {
@@ -160,7 +120,7 @@
       leads: db.leads.map(function (l, i) { return Object.assign({ _row: i + 2 }, l, { fuStatus: fuStatus(l) }); }),
       platforms: platRows(),
       daily: db.daily.map(function (d, i) { return Object.assign({ _row: i + 2 }, d, { connectRate: n(d.dials) ? n(d.connected) / n(d.dials) : 0, targetPct: db.lists.dialTarget ? n(d.dials) / db.lists.dialTarget : 0 }); }),
-      dashboard: dashboard()
+      settings: JSON.parse(JSON.stringify(db.settings))
     };
   }
 
@@ -173,7 +133,7 @@
         try {
           let extra = {};
           if (action === 'saveLead') {
-            if (!data.business) throw new Error('Business name zaroori hai');
+            if (!data.business) throw new Error('Business name is required');
             let l = data.id && db.leads.find(function (x) { return x.id === data.id; });
             if (!l) {
               const max = db.leads.reduce(function (a, x) { const m = /^L(\d+)$/.exec(x.id); return m ? Math.max(a, +m[1]) : a; }, 0);
@@ -202,6 +162,12 @@
             }
           } else if (action === 'saveLists') {
             Object.keys(data).forEach(function (k) { db.lists[k] = data[k]; });
+          } else if (action === 'saveSettings') {
+            db.settings = JSON.parse(JSON.stringify(data.settings || {}));
+          } else if (action === 'changePin') {
+            return resolve({ ok: true });
+          } else if (action === 'uploadImage') {
+            return resolve({ ok: true, url: data.dataUrl });
           }
           resolve(Object.assign(boot(), extra));
         } catch (e) { reject(e); }

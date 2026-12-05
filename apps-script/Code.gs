@@ -1,16 +1,19 @@
 /**
- * Diya Seating CRM - Apps Script API
+ * Diya Seating CRM - Apps Script API (v2)
  * Website (GitHub Pages) <-> this script <-> Google Sheet
  *
  * Setup:
  * 1. Sheet kholo > Extensions > Apps Script > ye poora code paste karo.
- * 2. Neeche PIN badal do (website login isi PIN se hoga).
- * 3. Deploy > New deployment > Web app
+ * 2. Deploy > New deployment > Web app
  *    Execute as: Me | Who has access: Anyone > Deploy > URL copy karo.
+ * 3. Pehli baar PIN 1234 hai. Website ke Settings > Security se apna PIN set karo.
+ *    (Naya PIN Apps Script ki secure storage me save hota hai, is code me nahi.)
  * 4. Code badalne ke baad: Deploy > Manage deployments > Edit > Version: New version > Deploy.
  */
 
-const PIN = '1234'; // <-- apna PIN yahan likho
+const DEFAULT_PIN = '1234'; // sirf pehli baar ke liye
+const MAX_FAILS = 5;        // galat PIN ki limit, phir lock
+const LOCK_MINUTES = 10;
 
 const TZ = 'Asia/Kolkata';
 
@@ -31,15 +34,10 @@ const PLAT_WRITE = 7; // sirf A..G likhte hain
 const DAILY_COLS = ['date', 'dials', 'connected', 'hotWarm', 'catalogs', 'quotes', 'orders',
   'orderValue', 'connectRate', 'targetPct', 'notes'];
 
-const KPI_KEYS = ['totalLeads', 'called', 'connected', 'connectRate', 'hot', 'warm', 'cold',
-  'notInterested', 'won', 'lost', 'conversion', 'revenue', 'aov', 'openQuotes', 'fuToday',
-  'fuOverdue', 'adSpend', 'adPerLead', 'dials', 'avgDials', 'dials7', 'monthLeads',
-  'monthOrders', 'monthRevenue'];
-
 /* ---------------- entry points ---------------- */
 
 function doGet() {
-  return json_({ ok: true, msg: 'Diya CRM API chal raha hai. Website se POST karo.' });
+  return json_({ ok: true, msg: 'Diya CRM API is running. Use the website to connect.' });
 }
 
 function doPost(e) {
@@ -49,14 +47,25 @@ function doPost(e) {
   } catch (err) {
     return json_({ ok: false, error: 'Invalid request' });
   }
-  if (String(req.pin) !== String(PIN)) return json_({ ok: false, error: 'PIN galat hai' });
+
+  const auth = checkPin_(req.pin);
+  if (auth) return json_({ ok: false, error: auth, auth: true });
 
   const action = req.action || 'bootstrap';
   const data = req.data || {};
-  const writeActions = ['saveLead', 'deleteLead', 'savePlatform', 'saveDaily', 'saveLists'];
+  const writeActions = ['saveLead', 'deleteLead', 'savePlatform', 'saveDaily', 'saveLists', 'saveSettings'];
   const lock = LockService.getScriptLock();
 
   try {
+    if (action === 'changePin') {
+      const np = String(data.newPin || '');
+      if (!/^\d{4,8}$/.test(np)) throw new Error('PIN must be 4 to 8 digits');
+      PropertiesService.getScriptProperties().setProperty('PIN', np);
+      return json_({ ok: true });
+    }
+    if (action === 'uploadImage') {
+      return json_({ ok: true, url: uploadImage_(data) });
+    }
     if (writeActions.indexOf(action) > -1) {
       lock.waitLock(20000);
       let extra = {};
@@ -65,6 +74,7 @@ function doPost(e) {
       else if (action === 'savePlatform') savePlatform_(data);
       else if (action === 'saveDaily') saveDaily_(data);
       else if (action === 'saveLists') saveLists_(data);
+      else if (action === 'saveSettings') saveSettings_(data);
       SpreadsheetApp.flush();
       lock.releaseLock();
       return json_(Object.assign({ ok: true }, extra, bootstrap_()));
@@ -75,6 +85,35 @@ function doPost(e) {
     try { lock.releaseLock(); } catch (e2) { /* ignore */ }
     return json_({ ok: false, error: String(err && err.message ? err.message : err) });
   }
+}
+
+/* ---------------- PIN + lockout ---------------- */
+
+function currentPin_() {
+  return PropertiesService.getScriptProperties().getProperty('PIN') || DEFAULT_PIN;
+}
+
+// Galat PIN pe error message, sahi pe ''.
+function checkPin_(pin) {
+  const cache = CacheService.getScriptCache();
+  const lockedUntil = Number(cache.get('lockUntil') || 0);
+  const now = Date.now();
+  if (lockedUntil > now) {
+    return 'Too many wrong PINs. Try again in ' + Math.ceil((lockedUntil - now) / 60000) + ' min.';
+  }
+  if (String(pin) === String(currentPin_())) {
+    cache.remove('fails');
+    return '';
+  }
+  const fails = Number(cache.get('fails') || 0) + 1;
+  if (fails >= MAX_FAILS) {
+    cache.put('lockUntil', String(now + LOCK_MINUTES * 60000), LOCK_MINUTES * 60);
+    cache.remove('fails');
+    return 'Too many wrong PINs. Locked for ' + LOCK_MINUTES + ' minutes.';
+  }
+  cache.put('fails', String(fails), 3600);
+  const left = MAX_FAILS - fails;
+  return 'Wrong PIN. ' + left + (left === 1 ? ' try' : ' tries') + ' left.';
 }
 
 /* ---------------- read ---------------- */
@@ -88,7 +127,7 @@ function bootstrap_() {
     leads: readLeads_(ss),
     platforms: readTable_(ss.getSheetByName('Platforms'), PLAT_COLS, ['week']),
     daily: readTable_(ss.getSheetByName('Daily Log'), DAILY_COLS, ['date']),
-    dashboard: readDashboard_(ss)
+    settings: readSettings_(ss)
   };
 }
 
@@ -130,38 +169,21 @@ function readLists_(ss) {
     lists[k] = vals.map(function (r) { return String(r[c]).trim(); }).filter(function (v) { return v; });
   });
   lists.dialTarget = Number(sh.getRange('I2').getValue()) || 0;
+  lists.states = sh.getRange('K2:K45').getValues().map(function (r) { return String(r[0]).trim(); }).filter(function (v) { return v; });
   return lists;
 }
 
-function readDashboard_(ss) {
-  const sh = ss.getSheetByName('Dashboard');
-  const kv = sh.getRange('B5:B28').getValues();
-  const kpis = {};
-  KPI_KEYS.forEach(function (k, i) { kpis[k] = num_(kv[i][0]); });
-
-  const src = sh.getRange('D5:L16').getValues()
-    .filter(function (r) { return r[0] !== ''; })
-    .map(function (r) {
-      return { name: r[0], leads: num_(r[1]), connected: num_(r[2]), hot: num_(r[3]), won: num_(r[4]),
-        revenue: num_(r[5]), conversion: num_(r[6]), adSpend: num_(r[7]), cpl: num_(r[8]) };
-    });
-  const stages = sh.getRange('D21:F27').getValues()
-    .filter(function (r) { return r[0] !== ''; })
-    .map(function (r) { return { name: r[0], leads: num_(r[1]), value: num_(r[2]) }; });
-  const types = sh.getRange('H21:L32').getValues()
-    .filter(function (r) { return r[0] !== ''; })
-    .map(function (r) { return { name: r[0], leads: num_(r[1]), hot: num_(r[2]), won: num_(r[3]), revenue: num_(r[4]) }; });
-  const lost = sh.getRange('D31:E38').getValues()
-    .filter(function (r) { return r[0] !== ''; })
-    .map(function (r) { return { name: r[0], count: num_(r[1]) }; });
-  return { kpis: kpis, sources: src, stages: stages, types: types, lost: lost };
+function readSettings_(ss) {
+  const sh = ss.getSheetByName('Settings');
+  if (!sh) return {};
+  try { return JSON.parse(String(sh.getRange('B2').getValue() || '{}').replace(/^'/, '')); } catch (e) { return {}; }
 }
 
 /* ---------------- write ---------------- */
 
 function saveLead_(d) {
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Leads');
-  if (!d.business || !String(d.business).trim()) throw new Error('Business name zaroori hai');
+  if (!d.business || !String(d.business).trim()) throw new Error('Business name is required');
   const last = lastDataRow_(sh, 2);
   const ids = last >= 2 ? sh.getRange(2, 23, last - 1, 1).getValues().map(function (r) { return String(r[0]); }) : [];
 
@@ -206,16 +228,16 @@ function saveLead_(d) {
 function deleteLead_(id) {
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Leads');
   const last = lastDataRow_(sh, 2);
-  if (last < 2) throw new Error('Lead nahi mila');
+  if (last < 2) throw new Error('Lead not found');
   const ids = sh.getRange(2, 23, last - 1, 1).getValues().map(function (r) { return String(r[0]); });
   const idx = ids.indexOf(String(id));
-  if (idx === -1) throw new Error('Lead nahi mila');
+  if (idx === -1) throw new Error('Lead not found');
   sh.deleteRow(idx + 2);
 }
 
 function savePlatform_(d) {
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Platforms');
-  if (!d.week || !d.platform) throw new Error('Week aur platform zaroori hai');
+  if (!d.week || !d.platform) throw new Error('Week and platform are required');
   const last = lastDataRow_(sh, 1);
   let rowNum = last + 1;
   if (last >= 2) {
@@ -236,7 +258,7 @@ function savePlatform_(d) {
 
 function saveDaily_(d) {
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Daily Log');
-  if (!d.date) throw new Error('Date zaroori hai');
+  if (!d.date) throw new Error('Date is required');
   const last = lastDataRow_(sh, 1);
   let rowNum = last + 1;
   if (last >= 2) {
@@ -264,6 +286,37 @@ function saveLists_(d) {
   }
   sh.getRange(2, 1, 39, 7).setValues(grid);
   if (d.dialTarget !== undefined) sh.getRange('I2').setValue(toNum_(d.dialTarget));
+  if (d.states) {
+    const st = [];
+    for (let r = 0; r < 44; r++) st.push([d.states[r] ? safeText_(d.states[r]) : '']);
+    sh.getRange(2, 11, 44, 1).setValues(st);
+  }
+}
+
+function saveSettings_(d) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName('Settings');
+  if (!sh) {
+    sh = ss.insertSheet('Settings');
+    sh.getRange('A1:B2').setValues([['Key', 'Value'], ['appSettings', '{}']]);
+  }
+  const txt = JSON.stringify(d.settings || {});
+  if (txt.length > 45000) throw new Error('Settings are too large');
+  sh.getRange('B2').setNumberFormat('@').setValue(txt);
+}
+
+// Background / logo / profile photo Google Drive me save, public link wapas
+function uploadImage_(d) {
+  const m = /^data:(image\/(png|jpeg|webp));base64,(.+)$/.exec(String(d.dataUrl || ''));
+  if (!m) throw new Error('Only PNG, JPG or WEBP images are allowed');
+  const bytes = Utilities.base64Decode(m[3]);
+  if (bytes.length > 4 * 1024 * 1024) throw new Error('Image must be under 4 MB');
+  const folders = DriveApp.getFoldersByName('Diya CRM images');
+  const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder('Diya CRM images');
+  const kind = String(d.kind || 'image').replace(/[^a-z]/gi, '');
+  const file = folder.createFile(Utilities.newBlob(bytes, m[1], kind + '-' + Date.now() + '.' + (m[2] === 'jpeg' ? 'jpg' : m[2])));
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return 'https://lh3.googleusercontent.com/d/' + file.getId();
 }
 
 /* ---------------- helpers ---------------- */

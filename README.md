@@ -1,39 +1,46 @@
 # Diya CRM
 
-Diya Seating Solutions ka sales calling CRM. Website GitHub Pages pe chalti hai, aur saara data Google Sheet me save hota hai (Apps Script ke through). Website pe jo badloge wo sheet me apne aap update hoga, aur sheet me jo badloge wo website refresh karte hi dikhega.
+Sales calling CRM for Diya Seating Solutions. The website runs on GitHub Pages and every change is saved to the Google Sheet through Apps Script. Changes made directly in the sheet show up on the website after a refresh.
 
-## Setup (ek baar)
+## Setup (one time)
 
-### 1. Apps Script lagao
-1. Google Sheet "Diya Seating - Sales Calling CRM" kholo.
-2. Extensions > Apps Script.
-3. Wahan jo code hai use hata ke `apps-script/Code.gs` ka poora code paste karo.
-4. Upar `const PIN = '1234';` me apna PIN likho. (PIN sirf Apps Script me likhna, is GitHub repo me nahi.)
-5. Save karo, phir Deploy > New deployment.
-6. Type: **Web app**. Execute as: **Me**. Who has access: **Anyone**.
-7. Deploy > Google permission maangega, Allow karo (Advanced > Go to project, agar warning aaye).
-8. Jo **Web app URL** mile (`.../exec` pe khatam hota hai) use copy karo.
+### 1. Apps Script
+1. Open the Google Sheet "Diya Seating - Sales Calling CRM".
+2. Extensions > Apps Script. Delete what is there and paste all of `apps-script/Code.gs`.
+3. Save, then Deploy > New deployment > type **Web app**.
+   Execute as: **Me**. Who has access: **Anyone**. Deploy.
+4. Allow the permissions Google asks for (Sheets, and Drive for photo uploads). If you see a warning: Advanced > Go to project.
+5. Copy the **Web app URL** (ends with `/exec`).
 
-### 2. GitHub Pages on karo
-1. Is repo me Settings > Pages.
-2. Source: **Deploy from a branch**, Branch: **main**, folder **/ (root)** > Save.
-3. 1-2 minute me website yahan khulegi: `https://vertex0000.github.io/diya-crm/`
+### 2. Put the URL in the website
+Open `config.js` in this repo and paste the URL into `apiUrl`. After that the login screen only asks for the PIN.
+(Until then, the login screen has a "Server setup" link where you can paste the URL on each device.)
 
-### 3. Login
-Website kholo, Web app URL aur PIN daalo. Phone pe browser menu se "Add to Home screen" karo, app ki tarah khulegi.
+### 3. GitHub Pages
+Settings > Pages > Deploy from a branch > **main** / **root** > Save. The site opens at `https://vertex0000.github.io/diya-crm/`.
 
-## Apps Script code badla to
-Deploy > Manage deployments > Edit (pencil) > Version: **New version** > Deploy. URL wahi rehta hai.
+### 4. First login
+The first PIN is **1234**. Change it right away in Settings > Security. The new PIN is stored in Apps Script's secure storage, not in this repo.
 
-## Files
-| File | Kaam |
+## After changing Code.gs
+Deploy > Manage deployments > Edit (pencil) > Version: **New version** > Deploy. The URL stays the same.
+
+## What is stored where
+| Data | Where |
 |---|---|
-| `index.html`, `style.css`, `app.js` | Website |
-| `demo.js` | Demo mode (sheet ke bina try karne ke liye) |
-| `apps-script/Code.gs` | Sheet ka API (Apps Script me paste hota hai) |
-| `sw.js`, `manifest.json`, icons | Phone pe install / fast load |
+| Leads, platforms, daily log, dropdown lists | Sheet tabs |
+| Look, dashboard cards, templates, targets | Sheet tab "Settings" (JSON) |
+| Background, logo and profile photos | Google Drive folder "Diya CRM images" |
+| PIN | Apps Script Script Properties |
+| "Remember this device" | The browser on that device |
 
-## Dhyan rakho
-- Sheet ke Leads tab ka column order mat badalna (A se X). Website isi order pe chalti hai.
-- Lead ID (column W) har lead ka alag hona chahiye. Website khud naya ID deti hai.
-- Sheet me naya lead haath se daalo to Lead ID khaali chhod sakte ho, par website se edit karne ke liye ID chahiye (jaise L0005).
+## Security
+- 5 wrong PINs lock the API for 10 minutes.
+- Never write the PIN in this repo. The repo is public.
+
+## Rules for the sheet
+- Do not change the column order of the Leads tab (A to X).
+- Every lead needs its own Lead ID (column W). The website creates it for new leads.
+- Pick the State from the dropdown so the India map can count it.
+
+Map data: DataMeet (github.com/datameet/maps), simplified.

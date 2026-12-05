@@ -1,839 +1,1242 @@
-/* Diya CRM: website <-> Apps Script <-> Google Sheet */
-(function () {
+/* Diya CRM v2: website <-> Apps Script <-> Google Sheet */
+(() => {
   'use strict';
 
-  /* ---------------- icons ---------------- */
+  /* ================= icons ================= */
   const P = {
-    home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+    grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c2 .7 3.2 2.5 3.5 5.2"/>',
     bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>',
-    chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    megaphone: '<path d="M3 10v4l11 5V5z"/><path d="M14 9a3 3 0 0 1 0 6M6 15l1.5 5h3L9 16"/>',
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     sync: '<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 21v-5h-5"/>',
-    arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
     phone: '<path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2"/>',
     wa: '<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 .8a4 4 0 0 1-2-2l.8-1-1-2z"/>',
     check: '<path d="M4 12.5 9.5 18 20 6.5"/>',
     edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
-    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
     x: '<path d="M6 6l12 12M18 6 6 18"/>',
-    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
+    trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+    chevR: '<path d="M9 6l6 6-6 6"/>',
+    chevU: '<path d="M6 15l6-6 6 6"/>',
+    chevD: '<path d="M6 9l6 6 6-6"/>',
+    arrowR: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+    layers: '<path d="M12 3 2 8l10 5 10-5z"/><path d="M2 13l10 5 10-5"/>',
     rupee: '<path d="M7 4h11M7 9h11M7 4c6 0 7.5 2.5 7.5 5S12 14 7 14l8 7"/>',
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
     trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
-    fire: '<path d="M12 21c4 0 7-2.6 7-6.5 0-3.5-2.5-5.5-3.5-8.5-1.5 2-2.5 3-4 3 0-2.5-1-5-3.5-6C8.5 6.5 5 9 5 14.5 5 18.4 8 21 12 21z"/>',
     file: '<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>',
-    megaphone: '<path d="M3 10v4l11 5V5z"/><path d="M14 9a3 3 0 0 1 0 6M6 15l1.5 5h3L9 16"/>',
-    ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+    palette: '<path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.7 1.5-1.5 0-.5-.2-.8-.5-1.2-.3-.4-.5-.7-.5-1.2 0-.8.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4-4-7.5-9-7.5z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/>',
+    layout: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>',
+    briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
+    list: '<path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
+    shield: '<path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+    link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
+    lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
     logout: '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H3"/>',
-    trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'
+    ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+    back: '<path d="M21 6H9l-6 6 6 6h12z"/><path d="m16 10-4 4M12 10l4 4"/>',
+    fire: '<path d="M12 21c4 0 7-2.6 7-6.5 0-3.5-2.5-5.5-3.5-8.5-1.5 2-2.5 3-4 3 0-2.5-1-5-3.5-6C8.5 6.5 5 9 5 14.5 5 18.4 8 21 12 21z"/>'
   };
-  function ico(name) {
-    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + (P[name] || '') + '</svg>';
-  }
-  function paintIcons(root) {
-    (root || document).querySelectorAll('i[data-i]').forEach(function (el) {
-      if (!el.firstChild) el.innerHTML = ico(el.getAttribute('data-i'));
-    });
-  }
-  const I = function (n) { return '<i data-i="' + n + '">' + ico(n) + '</i>'; };
+  const ico = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${P[n] || ''}</svg>`;
+  const I = n => `<i data-i="${n}">${ico(n)}</i>`;
+  const paintIcons = root => (root || document).querySelectorAll('i[data-i]:empty').forEach(el => { el.innerHTML = ico(el.dataset.i); });
 
-  /* ---------------- state ---------------- */
-  const store = {
-    get: function (k, d) { try { const v = localStorage.getItem('diya_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
-    set: function (k, v) { try { localStorage.setItem('diya_' + k, JSON.stringify(v)); } catch (e) { /* ignore */ } },
-    del: function (k) { try { localStorage.removeItem('diya_' + k); } catch (e) { /* ignore */ } }
+  /* ================= storage ================= */
+  const mk = st => ({
+    get(k, d) { try { const v = st().getItem('diya_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { st().setItem('diya_' + k, JSON.stringify(v)); } catch (e) { /* ignore */ } },
+    del(k) { try { st().removeItem('diya_' + k); } catch (e) { /* ignore */ } }
+  });
+  const store = mk(() => localStorage);
+  const sess = mk(() => sessionStorage);
+
+  /* ================= settings ================= */
+  const CARDS = [
+    { id: 'hello', col: 'main', name: 'Hello card', desc: 'Greeting with today\'s follow-ups' },
+    { id: 'newLeads', col: 'main', name: 'New leads', desc: 'Count with trend graph' },
+    { id: 'orders', col: 'main', name: 'Orders won', desc: 'Count with trend graph' },
+    { id: 'tiles', col: 'main', name: 'Key numbers', desc: 'Revenue, connect rate, conversion, open quotes' },
+    { id: 'followups', col: 'main', name: 'Today\'s follow-ups', desc: 'Overdue and today\'s calls' },
+    { id: 'map', col: 'main', name: 'Sales by state', desc: 'India map with top states' },
+    { id: 'sources', col: 'main', name: 'Lead sources', desc: 'Leads per source' },
+    { id: 'activity', col: 'main', name: 'Recent activity', desc: 'Latest updates and call notes' },
+    { id: 'schedule', col: 'side', name: 'Follow-up schedule', desc: 'Next 5 days' },
+    { id: 'target', col: 'side', name: 'Daily target', desc: 'Today\'s dials vs target' },
+    { id: 'hot', col: 'side', name: 'Hot leads', desc: 'Open hot leads' },
+    { id: 'pipeline', col: 'side', name: 'Pipeline', desc: 'Leads in each stage' }
+  ];
+  const DEFAULTS = {
+    theme: 'light', bg: 'aurora', bgUrl: '', bgBlur: 0, bgDim: 0,
+    glass: 62, glassBlur: 22, accent: '#2563EB', highlight: '#FF6A13',
+    radius: 8, fontSize: 'normal', density: 'comfortable',
+    cards: CARDS.map(c => ({ id: c.id, on: true })),
+    mapMetric: 'revenue', amountFormat: 'short', period: 'month',
+    revenueTarget: 0, quickDays: [1, 2, 5, 10, 20, 30],
+    waTemplates: [
+      { name: 'Catalogue', text: 'Hi {contact}, this is {me} from {company}. Sharing our cafe and office chair catalogue as discussed. Let me know which models you like.' },
+      { name: 'Follow-up', text: 'Hi {contact}, just following up on the chairs for {business}. Shall I share the final quotation?' },
+      { name: 'Quotation', text: 'Hi {contact}, please find the quotation for {business}. Happy to adjust the quantity or finish as per your need.' }
+    ],
+    company: 'Diya Seating Solutions', userName: 'Shivam', logoUrl: '', avatarUrl: '',
+    autoLock: 15
   };
+  const BGS = [['aurora', 'Aurora'], ['sunset', 'Sunset'], ['ocean', 'Ocean'], ['mint', 'Mint'], ['lavender', 'Lavender'], ['peach', 'Peach'], ['midnight', 'Midnight'], ['plain', 'Plain']];
+  const ACCENTS = ['#2563EB', '#7C3AED', '#0EA5E9', '#059669', '#DB2777', '#0F172A'];
+  const HIGHLIGHTS = ['#FF6A13', '#F59E0B', '#EF4444', '#EC4899', '#10B981', '#8B5CF6'];
+
+  function mergeSettings(s) {
+    const out = Object.assign({}, DEFAULTS, s || {});
+    const have = (out.cards || []).filter(c => CARDS.some(k => k.id === c.id));
+    CARDS.forEach(k => { if (!have.some(c => c.id === k.id)) have.push({ id: k.id, on: true }); });
+    out.cards = have;
+    if (!Array.isArray(out.waTemplates)) out.waTemplates = DEFAULTS.waTemplates;
+    if (!Array.isArray(out.quickDays) || !out.quickDays.length) out.quickDays = DEFAULTS.quickDays;
+    return out;
+  }
+
+  /* ================= state ================= */
+  const CFG = window.DIYA_CONFIG || {};
   const S = {
-    api: store.get('api', ''),
-    pin: store.get('pin', ''),
+    api: sess.get('demo', false) ? 'demo' : (CFG.apiUrl || store.get('api', '')),
+    pin: store.get('pin', '') || sess.get('pin', ''),
     data: null,
-    filter: 'all',
-    search: '',
-    lastSync: 0,
-    charts: [],
-    busy: false
+    settings: mergeSettings(store.get('settings', {})),
+    draft: null, period: null, mapMetric: null,
+    filter: 'all', search: '', stageFilter: '', stateFilter: '',
+    setTab: 'appearance',
+    lastSync: 0, lastActive: Date.now(), busy: false, locked: true,
+    pinEntry: ''
   };
-  const isDemo = function () { return S.api === 'demo'; };
+  S.period = S.settings.period;
+  S.mapMetric = S.settings.mapMetric;
+  const isDemo = () => S.api === 'demo';
+  const isMobile = () => window.matchMedia('(max-width: 1080px)').matches;
 
+  /* ================= helpers ================= */
+  const $ = (s, r) => (r || document).querySelector(s);
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const num = v => Number(v) || 0;
+  const trim1 = x => (Math.round(x * 10) / 10).toString();
+  function money(v) {
+    v = num(v);
+    if (S.settings.amountFormat === 'full') return '₹' + Math.round(v).toLocaleString('en-IN');
+    if (v >= 1e7) return '₹' + trim1(v / 1e7) + 'Cr';
+    if (v >= 1e5) return '₹' + trim1(v / 1e5) + 'L';
+    if (v >= 1e3) return '₹' + trim1(v / 1e3) + 'K';
+    return '₹' + Math.round(v);
+  }
+  const pct = v => (num(v) * 100).toFixed(1) + '%';
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+  const fmtD = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? `${+m[3]} ${MON[+m[2] - 1]}` : ''; };
+  const localISO = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const today = () => (S.data && S.data.serverToday) || localISO(new Date());
+  const addDays = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return localISO(d); };
+  const monday = s => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return localISO(d); };
+  const cls = s => String(s || '').replace(/\s+/g, '');
+  const COLORS = ['#2563EB', '#EF4444', '#A855F7', '#F59E0B', '#22C55E', '#06B6D4', '#EC4899', '#64748B'];
+  const hashColor = s => { let h = 0; String(s).split('').forEach(c => { h = (h * 31 + c.charCodeAt(0)) | 0; }); return COLORS[Math.abs(h) % COLORS.length]; };
+  const initials = s => String(s || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  const interestColor = i => ({ Hot: '#EA580C', Warm: '#F59E0B', Cold: '#2563EB', 'Not interested': '#94A3B8' }[i] || '#94A3B8');
+  function hexRgb(h) { const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(h || ''); return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [37, 99, 235]; }
+  function mixHex(a, b, t) { const x = hexRgb(a), y = hexRgb(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
+  const waNumber = p => { let d = String(p || '').replace(/\D/g, ''); if (d.length === 10) d = '91' + d; return d; };
+  const telLink = p => { const d = String(p || '').replace(/[^\d+]/g, ''); return d ? 'tel:' + d : ''; };
+  function timeAgo(stamp) {
+    if (!stamp) return '';
+    const t = new Date(String(stamp).length > 10 ? stamp : stamp + 'T12:00');
+    const m = Math.round((Date.now() - t.getTime()) / 60000);
+    if (m < 1) return 'just now';
+    if (m < 60) return m + ' min ago';
+    const h = Math.round(m / 60);
+    if (h < 24) return h + 'h ago';
+    const d = Math.round(h / 24);
+    return d === 1 ? 'yesterday' : d + ' days ago';
+  }
+  function toast(msg, bad) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.className = 'toast show' + (bad ? ' bad' : '');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => { t.className = 'toast'; }, 2600);
+  }
+  function progress(on) {
+    const p = $('#progress');
+    if (on) { p.className = 'progress'; void p.offsetWidth; p.className = 'progress on'; } else p.className = 'progress done';
+  }
+
+  /* ================= look ================= */
+  function applyLook(s) {
+    const h = document.documentElement;
+    h.setAttribute('data-theme', s.theme);
+    h.setAttribute('data-fs', s.fontSize);
+    h.setAttribute('data-density', s.density);
+    const st = h.style;
+    st.setProperty('--accent', s.accent);
+    st.setProperty('--hl', s.highlight);
+    st.setProperty('--hl2', mixHex(s.highlight, '#B91C1C', .35));
+    st.setProperty('--r', s.radius + 'px');
+    st.setProperty('--r-sm', Math.max(0, s.radius - 2) + 'px');
+    st.setProperty('--r-xs', Math.max(0, s.radius - 4) + 'px');
+    st.setProperty('--glass-a', (num(s.glass) / 100).toFixed(2));
+    st.setProperty('--glass-blur', s.glassBlur + 'px');
+    st.setProperty('--bg-blur', s.bgBlur + 'px');
+    st.setProperty('--bg-dim', (num(s.bgDim) / 100).toFixed(2));
+    const bg = $('#bg');
+    if (s.bg === 'custom' && s.bgUrl) {
+      bg.className = 'bg-custom';
+      bg.style.backgroundImage = `url("${String(s.bgUrl).replace(/"/g, '')}")`;
+    } else {
+      bg.className = 'bg-' + (s.bg === 'custom' ? 'aurora' : s.bg);
+      bg.style.backgroundImage = '';
+    }
+    const meta = document.querySelector('meta[name=theme-color]');
+    if (meta) meta.content = s.theme === 'dark' ? '#0B0E15' : '#E9EEF6';
+    store.set('settings', s);
+  }
+
+  /* ================= API ================= */
+  function api(action, data, pinOverride) {
+    if (isDemo()) return window.DemoAPI(action, data);
+    if (!S.api) return Promise.reject(new Error('Server URL is not set. Tap "Server setup".'));
+    return fetch(S.api, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ pin: pinOverride || S.pin, action, data: data || {} })
+    }).then(r => { if (!r.ok) throw new Error('Server error ' + r.status); return r.json(); })
+      .then(res => {
+        if (!res.ok) { const e = new Error(res.error || 'Something went wrong'); e.auth = !!res.auth; throw e; }
+        return res;
+      });
+  }
+  function applyData(res) {
+    S.data = res;
+    S.lastSync = Date.now();
+    if (res.settings && !S.draft) { S.settings = mergeSettings(res.settings); applyLook(S.settings); }
+    if (!isDemo()) store.set('cache', res);
+  }
+  function sync(silent) {
+    if (S.busy || S.locked) return Promise.resolve();
+    S.busy = true;
+    document.querySelectorAll('[data-act=sync]').forEach(b => b.classList.add('spin'));
+    if (!silent) progress(true);
+    return api('bootstrap').then(res => { applyData(res); render(); })
+      .catch(e => { if (e.auth) { forgetPin(); showLock(e.message); } else toast('Sync failed: ' + e.message, true); })
+      .finally(() => {
+        S.busy = false;
+        document.querySelectorAll('[data-act=sync]').forEach(b => b.classList.remove('spin'));
+        progress(false);
+      });
+  }
+  function write(action, data, okMsg) {
+    progress(true);
+    return api(action, data).then(res => {
+      if (res.leads) applyData(res);
+      render();
+      if (okMsg) toast(okMsg);
+      return res;
+    }).catch(e => { toast('Not saved: ' + e.message, true); throw e; })
+      .finally(() => progress(false));
+  }
+
+  /* ================= PIN / lock ================= */
+  function forgetPin() { S.pin = ''; store.del('pin'); sess.del('pin'); }
+  function showLock(msg) {
+    S.locked = true;
+    S.pinEntry = '';
+    closeModal();
+    $('#app').classList.add('hidden');
+    $('#lock').classList.remove('hidden');
+    const s = S.settings;
+    $('#lockTitle').textContent = s.company || 'Diya CRM';
+    $('#lockLogo').innerHTML = s.logoUrl ? `<img src="${esc(s.logoUrl)}" alt="">` : esc(initials(s.company || 'D').slice(0, 1));
+    const needServer = !S.api && !isDemo();
+    $('#serverForm').classList.toggle('hidden', !needServer);
+    $('#serverBtn').classList.toggle('hidden', !!CFG.apiUrl);
+    $('#apiUrl').value = CFG.apiUrl ? '' : store.get('api', '');
+    $('#lockSub').textContent = needServer ? 'First time: paste your Apps Script URL below' : (S.pin ? 'Locked. Enter your PIN' : 'Enter your PIN to continue');
+    $('#rememberWrap').classList.toggle('hidden', !!S.pin);
+    $('#lockErr').textContent = msg || '';
+    drawDots();
+  }
+  function drawDots() {
+    const n = Math.max(4, S.pinEntry.length);
+    $('#pinDots').innerHTML = Array.from({ length: n }, (_, i) => `<span class="${i < S.pinEntry.length ? 'on' : ''}"></span>`).join('');
+  }
+  function buildKeypad() {
+    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'back', '0', 'ok'];
+    $('#keypad').innerHTML = keys.map(k => k === 'back' ? `<button type="button" data-key="back" aria-label="Delete">${I('back')}</button>`
+      : k === 'ok' ? `<button type="button" class="k-ok" data-key="ok" aria-label="Enter">${I('check')}</button>`
+        : `<button type="button" data-key="${k}">${k}</button>`).join('');
+  }
+  function pinKey(k) {
+    if (k === 'back') S.pinEntry = S.pinEntry.slice(0, -1);
+    else if (k === 'ok') return submitPin();
+    else if (/^\d$/.test(k) && S.pinEntry.length < 8) S.pinEntry += k;
+    $('#lockErr').textContent = '';
+    drawDots();
+    if (S.pin && S.pinEntry.length === String(S.pin).length) submitPin();
+  }
+  function shake(msg) {
+    const d = $('#pinDots');
+    d.classList.remove('shake'); void d.offsetWidth; d.classList.add('shake');
+    $('#lockErr').textContent = msg;
+    S.pinEntry = '';
+    drawDots();
+  }
+  function submitPin() {
+    const entry = S.pinEntry;
+    if (entry.length < 4) return shake('PIN must be at least 4 digits');
+    if (S.pin) { // app was open and only locked: check on this device
+      if (entry === String(S.pin)) return unlock();
+      return shake('Wrong PIN');
+    }
+    progress(true);
+    $('#lockErr').textContent = 'Checking...';
+    api('bootstrap', {}, entry).then(res => {
+      S.pin = entry;
+      if ($('#remember').checked) store.set('pin', entry); else sess.set('pin', entry);
+      applyData(res);
+      unlock();
+    }).catch(e => shake(e.message)).finally(() => progress(false));
+  }
+  function unlock() {
+    S.locked = false;
+    S.lastActive = Date.now();
+    $('#lock').classList.add('hidden');
+    $('#app').classList.remove('hidden');
+    $('#demoBar').classList.toggle('hidden', !isDemo());
+    if (!location.hash) history.replaceState(null, '', '#dashboard');
+    render();
+    if (!S.data || Date.now() - S.lastSync > 30000) sync(!!S.data);
+  }
+  function lockNow() { if (!S.locked) showLock(); }
+  function logout() {
+    forgetPin();
+    sess.del('demo');
+    S.data = null;
+    S.api = CFG.apiUrl || store.get('api', '');
+    store.del('cache');
+    showLock();
+  }
+  ['pointerdown', 'keydown', 'scroll', 'touchstart'].forEach(ev => window.addEventListener(ev, () => { S.lastActive = Date.now(); }, { passive: true }));
+  setInterval(() => {
+    const mins = num(S.settings.autoLock);
+    if (!S.locked && mins > 0 && !isDemo() && Date.now() - S.lastActive > mins * 60000) lockNow();
+  }, 20000);
+
+  /* ================= computations ================= */
+  const leads = () => (S.data && S.data.leads) || [];
+  const isOpen = l => l.stage !== 'Won' && l.stage !== 'Lost';
+  function fuOf(l) {
+    if (!isOpen(l)) return 'Closed';
+    if (!l.nextFollowUp) return 'No date';
+    const t = today();
+    return l.nextFollowUp < t ? 'Overdue' : l.nextFollowUp === t ? 'Today' : 'Upcoming';
+  }
+  function ranges(period) {
+    const t = today();
+    if (period === 'month') {
+      const cur = [t.slice(0, 8) + '01', t];
+      const pe = addDays(cur[0], -1);
+      return { cur, prev: [pe.slice(0, 8) + '01', pe], label: 'vs last month' };
+    }
+    if (period === '30d') return { cur: [addDays(t, -29), t], prev: [addDays(t, -59), addDays(t, -30)], label: 'vs previous 30 days' };
+    return { cur: ['0000-00-00', '9999-12-31'], prev: null, label: 'all time' };
+  }
+  const inR = (d, r) => !!d && r && d >= r[0] && d <= r[1];
+  const change = (c, p) => (p ? (c - p) / p : (c ? 1 : 0));
+
+  function compute() {
+    const L = leads();
+    const R = ranges(S.period);
+    const won = l => l.stage === 'Won';
+    const pick = r => {
+      const ls = L.filter(l => inR(l.date, r));
+      const os = L.filter(l => won(l) && inR(l.orderDate, r));
+      return { leads: ls, orders: os, revenue: os.reduce((a, l) => a + num(l.orderValue), 0) };
+    };
+    const cur = pick(R.cur);
+    const prev = R.prev ? pick(R.prev) : null;
+    const t = today();
+    const days = Array.from({ length: 30 }, (_, i) => addDays(t, i - 29));
+    const sparkLeads = days.map(d => L.filter(l => l.date === d).length);
+    const sparkOrders = days.map(d => L.filter(l => won(l) && l.orderDate === d).length);
+    const pl = cur.leads;
+    const called = pl.filter(l => l.callStatus && l.callStatus !== 'Not called').length;
+    const connected = pl.filter(l => l.interest).length;
+    const openQuotes = L.filter(l => l.stage === 'Quotation sent' || l.stage === 'Negotiation').reduce((a, l) => a + num(l.quote), 0);
+    const st = {};
+    const add = (name, k, v) => {
+      if (!name) return;
+      st[name] = st[name] || { name, leads: 0, orders: 0, revenue: 0, pLeads: 0, pOrders: 0, pRevenue: 0 };
+      st[name][k] += v;
+    };
+    cur.leads.forEach(l => add(l.state, 'leads', 1));
+    cur.orders.forEach(l => { add(l.state, 'orders', 1); add(l.state, 'revenue', num(l.orderValue)); });
+    if (prev) {
+      prev.leads.forEach(l => add(l.state, 'pLeads', 1));
+      prev.orders.forEach(l => { add(l.state, 'pOrders', 1); add(l.state, 'pRevenue', num(l.orderValue)); });
+    }
+    const sources = {};
+    pl.forEach(l => { const k = l.source || 'Other'; sources[k] = (sources[k] || 0) + 1; });
+    return {
+      R, cur, prev, sparkLeads, sparkOrders,
+      connectRate: called ? connected / called : 0, called, connected,
+      conversion: pl.length ? pl.filter(won).length / pl.length : 0,
+      openQuotes, states: st,
+      sources: Object.entries(sources).sort((a, b) => b[1] - a[1]),
+      overdue: L.filter(l => fuOf(l) === 'Overdue'),
+      dueToday: L.filter(l => fuOf(l) === 'Today')
+    };
+  }
+
+  /* ================= shell ================= */
   const NAV = [
-    ['dashboard', 'Dashboard', 'home'],
+    ['dashboard', 'Dashboard', 'grid'],
     ['leads', 'Leads', 'users'],
     ['followups', 'Follow-ups', 'bell'],
     ['platforms', 'Platforms', 'megaphone'],
     ['daily', 'Daily Log', 'calendar'],
     ['settings', 'Settings', 'gear']
   ];
-
-  /* ---------------- helpers ---------------- */
-  const $ = function (s, r) { return (r || document).querySelector(s); };
-  const esc = function (v) {
-    return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  };
-  const num = function (v) { return Number(v) || 0; };
-  const inr = function (v) { return '₹' + Math.round(num(v)).toLocaleString('en-IN'); };
-  function inrShort(v) {
-    v = num(v);
-    if (v >= 1e7) return '₹' + trim(v / 1e7) + 'Cr';
-    if (v >= 1e5) return '₹' + trim(v / 1e5) + 'L';
-    if (v >= 1e3) return '₹' + trim(v / 1e3) + 'K';
-    return '₹' + Math.round(v);
+  const currentView = () => { const h = location.hash.replace('#', ''); return NAV.some(n => n[0] === h) ? h : 'dashboard'; };
+  const dueCount = () => leads().filter(l => ['Overdue', 'Today'].includes(fuOf(l))).length;
+  function avatarHTML(extra) {
+    const s = S.settings;
+    return s.avatarUrl ? `<span class="av ${extra || ''}"><img src="${esc(s.avatarUrl)}" alt=""></span>`
+      : `<span class="av ${extra || ''}" style="background:${hashColor(s.userName)}">${esc(initials(s.userName))}</span>`;
   }
-  function trim(x) { return (Math.round(x * 10) / 10).toString(); }
-  const pct = function (v) { return (num(v) * 100).toFixed(1) + '%'; };
-  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  function fmtD(s) {
-    if (!s) return '';
-    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
-    return m ? m[3] + ' ' + MON[+m[2] - 1] : s;
+  function logoHTML() {
+    const s = S.settings;
+    return `<span class="brand-mark">${s.logoUrl ? `<img src="${esc(s.logoUrl)}" alt="">` : esc(initials(s.company).slice(0, 1) || 'D')}</span>`;
   }
-  function today() { return (S.data && S.data.serverToday) || localISO(new Date()); }
-  function localISO(d) { const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 10); }
-  function addDays(s, n) { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return localISO(d); }
-  function monday(s) { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return localISO(d); }
-  const cls = function (s) { return String(s || '').replace(/\s+/g, ''); };
-  function waLink(phone) {
-    let d = String(phone || '').replace(/\D/g, '');
-    if (d.length === 10) d = '91' + d;
-    return d ? 'https://wa.me/' + d : '';
-  }
-  function telLink(phone) { const d = String(phone || '').replace(/[^\d+]/g, ''); return d ? 'tel:' + d : ''; }
-
-  function toast(msg, bad) {
-    const t = $('#toast');
-    t.textContent = msg;
-    t.className = 'toast show' + (bad ? ' bad' : '');
-    clearTimeout(toast._t);
-    toast._t = setTimeout(function () { t.className = 'toast'; }, 2600);
-  }
-  function progress(on) {
-    const p = $('#progress');
-    if (on) { p.className = 'progress'; void p.offsetWidth; p.className = 'progress on'; }
-    else { p.className = 'progress done'; }
-  }
-
-  /* ---------------- API ---------------- */
-  function api(action, data) {
-    if (isDemo()) return window.DemoAPI(action, data);
-    return fetch(S.api, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ pin: S.pin, action: action, data: data || {} })
-    }).then(function (r) {
-      if (!r.ok) throw new Error('Server error ' + r.status);
-      return r.json();
-    }).then(function (res) {
-      if (!res.ok) throw new Error(res.error || 'Kuch galat hua');
-      return res;
-    });
-  }
-
-  function applyData(res) {
-    S.data = res;
-    S.lastSync = Date.now();
-    if (!isDemo()) store.set('cache', res);
-  }
-
-  function sync(silent) {
-    if (S.busy) return Promise.resolve();
-    S.busy = true;
-    const btn = $('#syncBtn');
-    btn.classList.add('spin');
-    if (!silent) progress(true);
-    return api('bootstrap').then(function (res) {
-      applyData(res);
-      render();
-    }).catch(function (e) {
-      toast('Sync nahi hua: ' + e.message, true);
-      if (/PIN/.test(e.message)) logout();
-    }).finally(function () {
-      S.busy = false;
-      btn.classList.remove('spin');
-      progress(false);
-    });
-  }
-
-  function write(action, data, okMsg) {
-    progress(true);
-    return api(action, data).then(function (res) {
-      applyData(res);
-      render();
-      toast(okMsg || 'Sheet me save ho gaya');
-      return res;
-    }).catch(function (e) {
-      toast('Save nahi hua: ' + e.message, true);
-      throw e;
-    }).finally(function () { progress(false); });
-  }
-
-  /* ---------------- shell ---------------- */
-  function buildNav() {
-    $('#topnav').innerHTML = NAV.map(function (n) { return '<a href="#' + n[0] + '" data-v="' + n[0] + '">' + n[1] + '</a>'; }).join('');
-    $('#bottomnav').innerHTML = NAV.map(function (n) {
-      return '<a href="#' + n[0] + '" data-v="' + n[0] + '">' + I(n[2]) + '<span>' + n[1].replace('Daily Log', 'Daily') + '</span></a>';
-    }).join('');
-  }
-  function currentView() {
-    const h = location.hash.replace('#', '');
-    return NAV.some(function (n) { return n[0] === h; }) ? h : 'dashboard';
-  }
-
-  function showLogin() {
-    $('#app').classList.add('hidden');
-    $('#login').classList.remove('hidden');
-    $('#apiUrl').value = S.api && S.api !== 'demo' ? S.api : '';
-    paintIcons($('#login'));
-  }
-  function showApp() {
-    $('#login').classList.add('hidden');
-    $('#app').classList.remove('hidden');
-    $('#demoBar').classList.toggle('hidden', !isDemo());
-    buildNav();
-    paintIcons(document);
-  }
-  function logout() {
-    S.api = ''; S.pin = ''; S.data = null;
-    store.del('api'); store.del('pin'); store.del('cache');
-    showLogin();
+  function renderShell() {
+    const v = currentView();
+    const due = dueCount();
+    const s = S.settings;
+    const recent = leads().slice().sort((a, b) => String(b.updatedAt || b.date).localeCompare(String(a.updatedAt || a.date))).slice(0, 4);
+    const navLink = n => `<a href="#${n[0]}" class="${v === n[0] ? 'on' : ''}">${I(n[2])}<span>${n[1]}</span>${n[0] === 'followups' && due ? `<span class="badge">${due}</span>` : ''}</a>`;
+    $('#side').innerHTML = `
+      <a class="brand" href="#dashboard">${logoHTML()}<span class="bt">${esc(s.company)}<small>Sales CRM</small></span></a>
+      <div class="side-sec nav"><div class="cap">Main</div>
+        ${navLink(NAV[0])}
+        ${v === 'dashboard' ? `<div class="sub"><a href="#dashboard" data-scroll="top">Overview</a><a href="#dashboard" data-scroll="card-followups">Follow-ups</a><a href="#dashboard" data-scroll="card-map">Sales by state</a><a href="#dashboard" data-scroll="card-pipeline">Pipeline</a></div>` : ''}
+        ${NAV.slice(1, 5).map(navLink).join('')}
+      </div>
+      <div class="side-sec nav"><div class="cap">System</div>${navLink(NAV[5])}</div>
+      ${recent.length ? `<div class="side-sec recent"><div class="cap">Recent leads</div>${recent.map(l => `<a href="#" data-act="edit-lead" data-id="${esc(l.id)}"><span class="av" style="background:${hashColor(l.business)}">${esc(initials(l.business))}</span><span>${esc(l.business)}</span></a>`).join('')}</div>` : ''}
+      <div class="side-foot">Synced ${S.lastSync ? new Date(S.lastSync).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '...'}${S.data && S.data.sheetUrl ? ` · <a href="${esc(S.data.sheetUrl)}" target="_blank" rel="noopener" style="color:var(--accent)">Open sheet</a>` : ''}</div>`;
+    const bell = `<a class="ibtn" href="#followups" title="Follow-ups">${I('bell')}${due ? `<span class="dot">${due}</span>` : ''}</a>`;
+    $('#topRight').innerHTML = `<button class="ibtn" data-act="sync" title="Sync">${I('sync')}</button>${bell}
+      <button class="btn orange" data-act="new-lead">${I('plus')} New lead</button>
+      <a class="profile" href="#settings">${avatarHTML('lg')}<span class="pt"><small>${esc(s.company)}</small><b>${esc(s.userName)}</b></span></a>`;
+    $('#mobTop').innerHTML = `<a class="brand" href="#dashboard">${logoHTML()}<span class="bt">${esc(s.company)}</span></a>
+      <div style="display:flex;gap:8px;align-items:center"><button class="ibtn" data-act="sync">${I('sync')}</button>${bell}<a href="#settings">${avatarHTML('lg')}</a></div>`;
+    $('#bottomnav').innerHTML = NAV.map(n => `<a href="#${n[0]}" class="${v === n[0] ? 'on' : ''}">${I(n[2])}<span>${n[1].replace('Daily Log', 'Daily')}</span>${n[0] === 'followups' && due ? `<span class="badge">${due}</span>` : ''}</a>`).join('');
+    const gs = $('#globalSearch');
+    if (document.activeElement !== gs) gs.value = S.search;
   }
 
   function render() {
-    const v = currentView();
-    document.querySelectorAll('#topnav a, #bottomnav a').forEach(function (a) { a.classList.toggle('on', a.dataset.v === v); });
-    S.charts.forEach(function (c) { c.destroy(); });
-    S.charts = [];
+    if (S.locked) return;
+    hideTip();
+    renderShell();
     const el = $('#view');
-    if (!S.data) {
-      el.innerHTML = '<div class="empty">Sheet se data aa raha hai...</div>';
-      return;
-    }
+    if (!S.data) { el.innerHTML = '<div class="glass card empty">Loading your sheet...</div>'; return; }
+    const v = currentView();
     const views = { dashboard: viewDashboard, leads: viewLeads, followups: viewFollowups, platforms: viewPlatforms, daily: viewDaily, settings: viewSettings };
     el.innerHTML = views[v]();
     paintIcons(el);
-    if (v === 'dashboard') drawCharts();
-    if (v === 'leads') { const s = $('#leadSearch'); if (s && S._focusSearch) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }
+    if (v === 'dashboard') afterMap();
   }
 
-  /* ---------------- dashboard ---------------- */
+  /* ================= dashboard ================= */
   function viewDashboard() {
-    const d = S.data.dashboard, k = d.kpis;
-    const fuN = num(k.fuToday) + num(k.fuOverdue);
-    const dt = new Date(today() + 'T00:00:00');
-    const dayStr = dt.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
-    const hot = leadsList().filter(function (l) { return l.interest === 'Hot' && l.stage !== 'Won' && l.stage !== 'Lost'; }).length;
-
-    const kpis = [
-      ['target', 'Connect rate', pct(k.connectRate), num(k.connected) + ' / ' + num(k.called) + ' called'],
-      ['trend', 'Conversion', pct(k.conversion), 'Won / total leads'],
-      ['rupee', 'Avg order value', inrShort(k.aov), 'Per won order'],
-      ['file', 'Open quotes', inrShort(k.openQuotes), 'Quotation + negotiation'],
-      ['users', 'Leads this month', num(k.monthLeads), 'Naye leads'],
-      ['check', 'Orders this month', num(k.monthOrders), inrShort(k.monthRevenue) + ' revenue'],
-      ['phone', 'Dials (7 days)', num(k.dials7), 'Avg ' + Math.round(num(k.avgDials)) + ' / din'],
-      ['megaphone', 'Ad spend / lead', inrShort(k.adPerLead), inrShort(k.adSpend) + ' total spend']
-    ];
-
-    return '' +
-      '<section class="hero">' +
-        '<span class="pill">Diya Seating · Sales CRM</span>' +
-        '<h1>Sales <span class="accent">Dashboard</span><br>jo sheet se live hai</h1>' +
-        '<p class="muted">' + esc(dayStr) + '. Yahan jo badloge wo Google Sheet me apne aap save hoga.</p>' +
-        '<div class="hero-actions">' +
-          '<button class="btn primary" data-act="new-lead">' + I('plus') + ' New lead</button>' +
-          '<a class="btn ghost" href="#followups">' + I('bell') + ' Follow-ups (' + fuN + ')</a>' +
-        '</div>' +
-      '</section>' +
-
-      '<section class="stats">' +
-        stat(num(k.totalLeads), '', 'Total leads') +
-        stat(hot, '', 'Open hot leads', true) +
-        stat(num(k.won), '', 'Orders won') +
-        stat(inrShort(k.revenue), '', 'Revenue (won)') +
-      '</section>' +
-
-      '<section class="alerts">' +
-        '<a class="alert red" href="#followups"><div class="num">' + num(k.fuOverdue) + '</div><div><div class="t">Overdue follow-ups</div><div class="s">Date nikal gayi, pehle inhe call karo</div></div></a>' +
-        '<a class="alert amber" href="#followups"><div class="num">' + num(k.fuToday) + '</div><div><div class="t">Aaj ke follow-ups</div><div class="s">Aaj call karna hai</div></div></a>' +
-        '<a class="alert green" href="#daily"><div class="num">' + todayDials() + '</div><div><div class="t">Aaj ke dials</div><div class="s">Target ' + num(S.data.lists.dialTarget) + ' · Daily Log me bharo</div></div></a>' +
-      '</section>' +
-
-      '<section>' +
-        '<div class="sec-head"><span class="pill">Pipeline</span><h2>Sales <span class="accent">pipeline</span></h2><p class="muted">Har stage pe kitne leads hain. Number pe tap karke wo leads dekho.</p></div>' +
-        '<div class="pipeline-wrap">' + pipelineSVG(d.stages) + '</div>' +
-        '<p class="pipe-note"><span class="mob-only">Side me swipe karo · </span>Lost: ' + num(k.lost) + ' · Not interested: ' + num(k.notInterested) + '</p>' +
-      '</section>' +
-
-      '<section>' +
-        '<div class="sec-head"><span class="pill">Numbers</span><h2>Key <span class="accent">numbers</span></h2></div>' +
-        '<div class="grid g4">' + kpis.map(function (x) {
-          return '<div class="card kpi"><div class="ico">' + I(x[0]) + '</div><div class="k">' + x[1] + '</div><div class="v">' + x[2] + '</div><div class="k">' + esc(x[3]) + '</div></div>';
-        }).join('') + '</div>' +
-      '</section>' +
-
-      '<section class="grid g2">' +
-        '<div class="card"><div class="card-title"><h3>Source-wise leads aur orders</h3></div><div class="chart-box"><canvas id="chSource"></canvas></div></div>' +
-        '<div class="card"><div class="card-title"><h3>Interest level</h3></div><div class="chart-box"><canvas id="chInterest"></canvas></div></div>' +
-      '</section>' +
-
-      '<section>' +
-        '<div class="sec-head"><span class="pill">Platforms</span><h2>Kaunsa source <span class="accent">kaam kar raha hai</span></h2></div>' +
-        sourceTable(d.sources) +
-      '</section>' +
-
-      '<section class="grid g2">' +
-        '<div class="card"><div class="card-title"><h3>Business type</h3><span class="muted" style="font-size:13px">Leads · Won</span></div>' + barList(d.types.filter(function (t) { return t.leads; }), 'leads', function (t) { return t.leads + ' · ' + t.won + ' won'; }) + '</div>' +
-        '<div class="card"><div class="card-title"><h3>Lost reasons</h3></div>' + barList(d.lost.filter(function (t) { return t.count; }), 'count', function (t) { return t.count; }) + '</div>' +
-      '</section>' +
-      '<p class="foot-note">Last sync: ' + new Date(S.lastSync || Date.now()).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) + '</p>';
-  }
-
-  function stat(n, suffix, label, hl) {
-    return '<div class="stat' + (hl ? ' hl' : '') + '"><div class="n">' + esc(n) + (suffix ? '<small>' + suffix + '</small>' : '') + '</div><div class="l">' + label + '</div></div>';
-  }
-  function todayDials() {
-    const r = (S.data.daily || []).find(function (x) { return x.date === today(); });
-    return r ? num(r.dials) : 0;
-  }
-
-  function pipelineSVG(stages) {
-    const st = stages.filter(function (s) { return s.name !== 'Lost'; });
-    const n = st.length || 1;
-    const W = 1100, H = 520, gap = 18;
-    const pw = (W - gap * (n - 1)) / n;
-    const dz = pw * 0.26;
-    let out = '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sales pipeline">' +
-      '<defs>' +
-      '<linearGradient id="gL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3E8E80"/><stop offset=".55" stop-color="#1C3D37"/><stop offset="1" stop-color="#0A0D0C" stop-opacity="0"/></linearGradient>' +
-      '<linearGradient id="gR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#21463F"/><stop offset=".55" stop-color="#14231F"/><stop offset="1" stop-color="#0A0D0C" stop-opacity="0"/></linearGradient>' +
-      '<linearGradient id="gB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0"/><stop offset="1" stop-color="#ffffff" stop-opacity=".07"/></linearGradient>' +
-      '</defs>';
-    st.forEach(function (s, i) {
-      const x = i * (pw + gap);
-      const ty = H - 150 - i * 48;
-      const cx = x + pw / 2;
-      const won = s.name === 'Won';
-      const top = won ? '#1DE9A0' : '#55B6A4';
-      out += '<g class="pillar" data-stage="' + esc(s.name) + '" style="cursor:pointer">' +
-        '<rect x="' + x + '" y="' + (ty - 175) + '" width="' + pw + '" height="175" fill="url(#gB)"/>' +
-        '<polygon points="' + [x, ty, cx, ty + dz, cx, H, x, H].join(' ') + '" fill="url(#gL)"/>' +
-        '<polygon points="' + [cx, ty + dz, x + pw, ty, x + pw, H, cx, H].join(' ') + '" fill="url(#gR)"/>' +
-        '<polygon points="' + [x, ty, cx, ty - dz, x + pw, ty, cx, ty + dz].join(' ') + '" fill="' + top + '"/>' +
-        '<text x="' + cx + '" y="' + (ty + 9) + '" text-anchor="middle" font-family="Poppins" font-weight="700" font-size="28" fill="#04221B">' + num(s.leads) + '</text>' +
-        '<text x="' + cx + '" y="' + (ty - dz - 44) + '" text-anchor="middle" font-family="Inter" font-weight="600" font-size="21" fill="' + (won ? '#1DE9A0' : '#E8F0EE') + '">' + esc(s.name) + '</text>' +
-        (num(s.value) && !won ? '<text x="' + cx + '" y="' + (ty - dz - 18) + '" text-anchor="middle" font-family="Inter" font-size="16" fill="#8C9A96">' + inrShort(s.value) + '</text>' : '') +
-        '</g>';
-    });
-    return out + '</svg>';
-  }
-
-  function sourceTable(rows) {
-    const used = rows.filter(function (r) { return r.leads || r.adSpend; });
-    if (!used.length) return '<div class="empty">Abhi koi lead nahi hai. Pehla lead add karo.</div>';
-    const t = used.reduce(function (a, r) {
-      ['leads', 'connected', 'hot', 'won', 'revenue', 'adSpend'].forEach(function (k) { a[k] = (a[k] || 0) + num(r[k]); });
-      return a;
-    }, {});
-    const td = function (v, txt) { return '<td' + (num(v) ? '' : ' class="zero"') + '>' + txt + '</td>'; };
-    return '<div class="tbl-wrap"><table><thead><tr><th>Source</th><th>Leads</th><th>Connected</th><th>Hot</th><th>Won</th><th>Revenue</th><th>Conv.</th><th>Ad spend</th><th>Cost / lead</th></tr></thead><tbody>' +
-      used.map(function (r) {
-        return '<tr><td>' + esc(r.name) + '</td>' + td(r.leads, num(r.leads)) + td(r.connected, num(r.connected)) + td(r.hot, num(r.hot)) + td(r.won, num(r.won)) +
-          td(r.revenue, inr(r.revenue)) + td(r.conversion, pct(r.conversion)) + td(r.adSpend, inr(r.adSpend)) + td(r.cpl, inr(r.cpl)) + '</tr>';
-      }).join('') +
-      '<tr class="total"><td>Total</td><td>' + t.leads + '</td><td>' + t.connected + '</td><td>' + t.hot + '</td><td>' + t.won + '</td><td>' + inr(t.revenue) + '</td><td>' + pct(t.leads ? t.won / t.leads : 0) + '</td><td>' + inr(t.adSpend) + '</td><td>' + inr(t.leads ? t.adSpend / t.leads : 0) + '</td></tr>' +
-      '</tbody></table></div>';
-  }
-
-  function barList(rows, key, label) {
-    if (!rows.length) return '<p class="muted" style="margin:0">Abhi data nahi hai.</p>';
-    const max = Math.max.apply(null, rows.map(function (r) { return num(r[key]); })) || 1;
-    rows = rows.slice().sort(function (a, b) { return num(b[key]) - num(a[key]); });
-    return '<div class="barlist">' + rows.map(function (r) {
-      return '<div class="barrow"><span>' + esc(r.name) + '</span><span class="val">' + esc(label(r)) + '</span><div class="bar"><span style="width:' + (num(r[key]) / max * 100) + '%"></span></div></div>';
-    }).join('') + '</div>';
-  }
-
-  function drawCharts() {
-    if (!window.Chart) return;
-    const d = S.data.dashboard, k = d.kpis;
-    Chart.defaults.color = '#8C9A96';
-    Chart.defaults.font.family = 'Inter';
-    Chart.defaults.borderColor = '#1F2A27';
-    const src = d.sources.filter(function (s) { return s.leads; });
-    const c1 = $('#chSource');
-    if (c1) {
-      S.charts.push(new Chart(c1, {
-        type: 'bar',
-        data: {
-          labels: src.map(function (s) { return s.name; }),
-          datasets: [
-            { label: 'Leads', data: src.map(function (s) { return s.leads; }), backgroundColor: '#2F6B60', borderRadius: 5 },
-            { label: 'Won', data: src.map(function (s) { return s.won; }), backgroundColor: '#1DE9A0', borderRadius: 5 }
-          ]
-        },
-        options: {
-          indexAxis: 'y', maintainAspectRatio: false,
-          plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, boxHeight: 10 } } },
-          scales: { x: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#16201D' } }, y: { grid: { display: false } } }
-        }
-      }));
+    const c = compute();
+    const order = col => S.settings.cards.filter(x => x.on !== false && (CARDS.find(k => k.id === x.id) || {}).col === col).map(x => x.id);
+    const dt = new Date(today() + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const head = `<div class="page-h" id="top"><div><h1>Dashboard</h1><p>${esc(dt)}</p></div>
+      <div class="period">${[['month', 'This month'], ['30d', '30 days'], ['all', 'All time']].map(p => `<button data-period="${p[0]}" class="${S.period === p[0] ? 'on' : ''}">${p[1]}</button>`).join('')}</div></div>`;
+    const R = {
+      hello: () => cardHello(c),
+      newLeads: () => cardKpi('New leads', c.cur.leads.length, c.prev ? c.prev.leads.length : null, c.sparkLeads, c.R.label),
+      orders: () => cardKpi('Orders won', c.cur.orders.length, c.prev ? c.prev.orders.length : null, c.sparkOrders, c.R.label),
+      tiles: () => cardTiles(c), followups: () => cardFollowups(c), map: () => cardMap(c), sources: () => cardSources(c), activity: () => cardActivity(),
+      schedule: () => cardSchedule(), target: () => cardTarget(), hot: () => cardHot(), pipeline: () => cardPipeline()
+    };
+    const top3 = ['hello', 'newLeads', 'orders'];
+    const build = ids => {
+      const out = [];
+      let row = [];
+      const flush = () => { if (row.length) { out.push(`<div class="row3" style="grid-template-columns:repeat(${row.length},minmax(0,1fr))">${row.join('')}</div>`); row = []; } };
+      ids.forEach(id => { if (top3.includes(id) && !isMobile()) row.push(R[id]()); else { flush(); out.push(R[id]()); } });
+      flush();
+      return out.join('');
+    };
+    if (isMobile()) {
+      const m = order('main'), sd = order('side');
+      return head + `<div class="col">${build(m.slice(0, 5))}${build(sd.slice(0, 1))}${build(m.slice(5))}${build(sd.slice(1))}</div>`;
     }
-    const c2 = $('#chInterest');
-    if (c2) {
-      const vals = [k.hot, k.warm, k.cold, k.notInterested].map(num);
-      S.charts.push(new Chart(c2, {
-        type: 'doughnut',
-        data: { labels: ['Hot', 'Warm', 'Cold', 'Not interested'], datasets: [{ data: vals, backgroundColor: ['#FF7A59', '#F5C451', '#5AA9E6', '#4B5563'], borderColor: '#111816', borderWidth: 3 }] },
-        options: { maintainAspectRatio: false, cutout: '68%', plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, boxHeight: 10 } } } }
-      }));
-    }
+    return head + `<div class="dash"><div class="col">${build(order('main'))}</div><div class="col">${build(order('side'))}</div></div>`;
   }
 
-  /* ---------------- leads ---------------- */
-  function leadsList() { return (S.data && S.data.leads) || []; }
-  function isOpen(l) { return l.stage !== 'Won' && l.stage !== 'Lost'; }
-  function fuOf(l) {
-    if (!isOpen(l)) return 'Closed';
-    if (!l.nextFollowUp) return 'No date set';
+  function cardHello(c) {
+    const n = c.overdue.length + c.dueToday.length;
+    return `<div class="glass hero" id="card-hello"><div class="orb"></div>
+      <div class="frost"><h2>Hello ${esc(S.settings.userName)}</h2>
+        <p>${n ? `${c.overdue.length ? c.overdue.length + ' overdue, ' : ''}${c.dueToday.length} due today` : 'No follow-ups pending. Time to add new leads.'}</p>
+        <div class="hero-num">${n}<small>calls</small></div>
+        <a class="go" href="#followups">Start ${I('arrowR')}</a></div></div>`;
+  }
+
+  function spark(vals, color) {
+    const W = 96, H = 40, max = Math.max(1, ...vals), n = vals.length;
+    const pts = vals.map((v, i) => [i / (n - 1) * W, H - 4 - (v / max) * (H - 8)]);
+    let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+    for (let i = 1; i < pts.length; i++) {
+      const p0 = pts[i - 1], p1 = pts[i], mx = ((p0[0] + p1[0]) / 2).toFixed(1);
+      d += ` C${mx},${p0[1].toFixed(1)} ${mx},${p1[1].toFixed(1)} ${p1[0].toFixed(1)},${p1[1].toFixed(1)}`;
+    }
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}"><path d="${d}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round"/></svg>`;
+  }
+  function cardKpi(label, cur, prev, sp, cmpLabel) {
+    const ch = prev === null ? null : change(cur, prev);
+    const color = ch === null ? S.settings.accent : ch >= 0 ? '#16A34A' : '#E5383B';
+    return `<div class="glass card kpi"><span class="cap">${label}</span>${spark(sp, color)}
+      <div class="v">${cur}</div>
+      <div class="foot"><span>${ch === null ? 'All time' : 'Trend ' + cmpLabel}</span>${ch === null ? '' : `<span class="${ch >= 0 ? 'up' : 'down'}">${ch >= 0 ? '+' : ''}${(ch * 100).toFixed(1)}%</span>`}</div></div>`;
+  }
+
+  function cardTiles(c) {
+    const tgt = num(S.settings.revenueTarget);
+    const p = tgt && S.period === 'month' ? Math.min(100, Math.round(c.cur.revenue / tgt * 100)) : null;
+    const revCh = c.prev ? change(c.cur.revenue, c.prev.revenue) : null;
+    const tile = (icon, label, val, sub, hl) => `<div class="glass card tile${hl ? ' hl' : ''}"><div class="row"><span class="ico">${I(icon)}</span><span class="cap">${label}</span></div><div class="v">${val}</div>${sub}</div>`;
+    const revSub = p !== null ? `<div class="bar-target"><span style="width:${p}%"></span></div><div class="s">${p}% of ${money(tgt)} target</div>`
+      : `<div class="s">${revCh === null ? 'Won orders, all time' : `<span class="${revCh >= 0 ? 'up' : 'down'}">${revCh >= 0 ? '↑' : '↓'} ${Math.abs(revCh * 100).toFixed(1)}%</span> ${c.R.label}`}</div>`;
+    return `<div class="tiles" id="card-tiles">
+      ${tile('rupee', 'Revenue', money(c.cur.revenue), revSub, true)}
+      ${tile('target', 'Connect rate', pct(c.connectRate), `<div class="s">${c.connected} of ${c.called} called</div>`)}
+      ${tile('trend', 'Conversion', pct(c.conversion), '<div class="s">Won / leads added</div>')}
+      ${tile('file', 'Open quotes', money(c.openQuotes), '<div class="s">Quotation + negotiation</div>')}
+    </div>`;
+  }
+
+  function cardFollowups(c) {
+    const list = c.overdue.concat(c.dueToday).sort((a, b) => String(a.nextFollowUp).localeCompare(String(b.nextFollowUp)));
+    return `<div class="glass card" id="card-followups"><div class="card-h"><span class="cap">Today's follow-ups · ${list.length}</span><a class="more" href="#followups">Full list ${I('chevR')}</a></div>
+      ${list.length ? (isMobile() ? `<div class="mini-list">${list.slice(0, 6).map(l => `<div class="it" data-act="call-done" data-id="${esc(l.id)}"><span class="dotc" style="background:${fuOf(l) === 'Overdue' ? '#E5383B' : '#F59E0B'}"></span><span>${esc(l.business)}</span><em>${fuOf(l) === 'Overdue' ? fmtD(l.nextFollowUp) : 'Today'}</em></div>`).join('')}</div>`
+        : `<div class="tbl-wrap capped">${leadTable(list, true)}</div>`) : '<div class="empty">No calls due today.</div>'}</div>`;
+  }
+
+  function cardActivity() {
+    const L = leads().filter(l => l.updatedAt).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, 6);
+    return `<div class="glass card" id="card-activity"><div class="card-h"><span class="cap">Recent activity</span><a class="more" href="#leads">See all ${I('chevR')}</a></div>
+      ${L.length ? `<div class="feed">${L.map(l => {
+        const note = String(l.notes || '').split(' | ')[0] || `${l.stage || 'New'}${l.interest ? ' · ' + l.interest : ''}${l.callStatus ? ' · ' + l.callStatus : ''}`;
+        return `<div class="feed-item" data-act="edit-lead" data-id="${esc(l.id)}"><b>${esc(l.business)}</b><p>${esc(note)}</p><span class="t">${esc(timeAgo(l.updatedAt))}<span class="dotc" style="background:${fuOf(l) === 'Overdue' ? '#E5383B' : interestColor(l.interest)}"></span></span></div>`;
+      }).join('')}</div>` : '<div class="empty">Updates you make will show up here.</div>'}</div>`;
+  }
+
+  function niceMax(v) { if (v <= 4) return 4; const p = Math.pow(10, Math.floor(Math.log10(v))); const m = Math.ceil(v / p); return (m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; }
+  function cardSources(c) {
+    const rows = c.sources.slice(0, 6);
+    if (c.sources.length > 6) rows.push(['Others', c.sources.slice(6).reduce((a, x) => a + x[1], 0)]);
+    const max = niceMax(Math.max(1, ...rows.map(r => r[1])));
+    return `<div class="glass card" id="card-sources"><div class="card-h"><span class="cap">Lead sources</span><a class="more" href="#platforms">Platforms ${I('chevR')}</a></div>
+      ${rows.length ? `<div class="breakdown"><div class="thinbars"><div class="ax">${[1, .75, .5, .25, 0].map(f => `<div style="top:${(1 - f) * 100}%"><span>${Math.round(max * f)}</span></div>`).join('')}</div>
+        ${rows.map((r, i) => `<div class="b" title="${esc(r[0])}: ${r[1]}" style="height:${r[1] / max * 100}%;background:${COLORS[i % COLORS.length]}"></div>`).join('')}</div>
+        <div class="legend">${rows.map((r, i) => `<div><span class="dotc" style="background:${COLORS[i % COLORS.length]}"></span><span>${esc(r[0])}</span><b>${r[1]}</b></div>`).join('')}</div></div>`
+        : '<div class="empty">No leads in this period.</div>'}</div>`;
+  }
+
+  /* ---------- map ---------- */
+  const METRICS = [['revenue', 'Revenue'], ['orders', 'Orders'], ['leads', 'Leads']];
+  function cardMap(c) {
+    const m = S.mapMetric;
+    const map = window.INDIA_MAP;
+    const ranked = Object.values(c.states).filter(s => s[m] > 0).sort((a, b) => b[m] - a[m]);
+    const max = ranked.length ? ranked[0][m] : 0;
+    const top = ranked[0] ? ranked[0].name : '';
+    const acc = hexRgb(S.settings.accent);
+    const base = S.settings.theme === 'dark' ? 'rgba(148,163,184,.16)' : 'rgba(148,163,184,.26)';
+    const fill = name => {
+      const s = c.states[name];
+      if (name === top) return S.settings.highlight;
+      if (!s || !s[m]) return base;
+      return `rgba(${acc},${(.25 + .6 * Math.sqrt(s[m] / max)).toFixed(2)})`;
+    };
+    const fmt = v => (m === 'revenue' ? money(v) : String(v));
+    const svg = map ? `<svg viewBox="${map.viewBox}" role="img" aria-label="India sales map">${Object.keys(map.states).map(n => `<path d="${map.states[n]}" data-state="${esc(n)}" fill="${fill(n)}"${n === top ? ' class="top"' : ''}/>`).join('')}</svg>` : '<div class="empty">Map file missing</div>';
+    const prevKey = 'p' + m[0].toUpperCase() + m.slice(1);
+    const total = ranked.reduce((a, x) => a + x[m], 0);
+    return `<div class="glass card" id="card-map"><div class="card-h"><span class="cap">${I('map')} Sales by state</span>
+      <div class="period">${METRICS.map(x => `<button data-metric="${x[0]}" class="${m === x[0] ? 'on' : ''}">${x[1]}</button>`).join('')}</div></div>
+      <div class="mapgrid"><div class="map-box" data-top="${esc(top)}">${svg}
+        <div class="map-legend"><span>Less</span><span class="grad" style="background:linear-gradient(90deg,rgba(${acc},.25),rgba(${acc},.85))"></span><span>More</span><span class="dotc" style="background:var(--hl);border-radius:2px"></span><span>Top</span></div></div>
+        <div>${ranked.length ? `<table><thead><tr><th>#</th><th>State</th><th class="num">${METRICS.find(x => x[0] === m)[1]}</th><th class="num">${c.prev ? 'Change' : 'Share'}</th></tr></thead><tbody>
+          ${ranked.slice(0, 6).map((s, i) => {
+            const ch = c.prev ? change(s[m], s[prevKey]) : null;
+            return `<tr class="clickable" data-act="state-leads" data-state="${esc(s.name)}"><td><span class="rank${i === 0 ? ' r1' : ''}">${i + 1}</span></td><td><span class="nm">${esc(s.name)}</span><div class="sub">${plural(s.leads, 'lead')} · ${plural(s.orders, 'order')}</div></td><td class="num"><b>${fmt(s[m])}</b></td>
+              <td class="num">${ch === null ? (total ? Math.round(s[m] / total * 100) + '%' : '') : `<span class="${ch >= 0 ? 'up' : 'down'}">${ch >= 0 ? '↑' : '↓'} ${Math.abs(ch * 100).toFixed(1)}%</span>`}</td></tr>`;
+          }).join('')}</tbody></table>`
+          : `<div class="empty">No ${m === 'leads' ? 'leads' : 'won orders'} with a state in this period.<br>Pick the State on each lead to fill the map.</div>`}</div></div></div>`;
+  }
+  function afterMap() {
+    const box = $('.map-box');
+    if (!box || !box.dataset.top) return;
+    const top = box.dataset.top;
+    const p = box.querySelector(`path[data-state="${CSS.escape(top)}"]`);
+    if (!p) return;
+    try {
+      const b = p.getBBox();
+      const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      t.setAttribute('x', b.x + b.width / 2);
+      t.setAttribute('y', b.y + b.height / 2 + 4);
+      t.setAttribute('text-anchor', 'middle');
+      t.textContent = top.length > 12 ? initials(top) : top;
+      p.parentNode.appendChild(t);
+    } catch (e) { /* ignore */ }
+  }
+  function stateInfo(name) {
+    const s = compute().states[name] || { leads: 0, orders: 0, revenue: 0 };
+    return `<b>${esc(name)}</b><div><span class="muted">Leads</span><span>${s.leads}</span></div><div><span class="muted">Orders</span><span>${s.orders}</span></div><div><span class="muted">Revenue</span><span>${money(s.revenue)}</span></div>`;
+  }
+  function showTip(name, x, y, pinned) {
+    const tip = $('#mapTip');
+    tip.innerHTML = stateInfo(name) + (pinned ? `<button class="btn line sm" data-act="state-leads" data-state="${esc(name)}">View leads ${I('arrowR')}</button>` : '');
+    tip.classList.remove('hidden');
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.min(window.innerWidth - w - 8, Math.max(8, x + 14)) + 'px';
+    tip.style.top = Math.min(window.innerHeight - h - 8, Math.max(8, y + 14)) + 'px';
+    tip.dataset.pinned = pinned ? '1' : '';
+  }
+  function hideTip() { const t = $('#mapTip'); if (t) { t.classList.add('hidden'); t.dataset.pinned = ''; } }
+
+  /* ---------- side cards ---------- */
+  function schedItem(l) {
+    return `<div class="sched-item" data-act="call-done" data-id="${esc(l.id)}"><span class="bar" style="background:${interestColor(l.interest)}"></span><div><b>${esc(l.business)}</b><span>${esc([l.contact, l.city].filter(Boolean).join(' · ') || l.stage)}</span></div></div>`;
+  }
+  function cardSchedule() {
     const t = today();
-    if (l.nextFollowUp < t) return 'Overdue';
-    if (l.nextFollowUp === t) return 'Today';
-    return 'Upcoming';
+    const L = leads().filter(isOpen);
+    const overdue = L.filter(l => l.nextFollowUp && l.nextFollowUp < t);
+    const more = n => `<a class="muted" href="#followups" style="font-size:12px">+${n} more</a>`;
+    let html = '';
+    if (overdue.length) html += '<div class="sched-day" style="color:var(--red)">Overdue</div>' + overdue.slice(0, 3).map(schedItem).join('') + (overdue.length > 3 ? more(overdue.length - 3) : '');
+    for (let i = 0; i < 5; i++) {
+      const d = addDays(t, i);
+      const items = L.filter(l => l.nextFollowUp === d);
+      if (!items.length) continue;
+      const dd = new Date(d + 'T00:00:00');
+      html += `<div class="sched-day">${i === 0 ? 'Today' : DOW[dd.getDay()] + ' ' + dd.getDate()}</div>` + items.slice(0, 3).map(schedItem).join('') + (items.length > 3 ? more(items.length - 3) : '');
+    }
+    return `<div class="glass card" id="card-schedule"><div class="card-h"><span class="cap">Follow-up schedule</span><button class="plus" data-act="new-lead" title="New lead">${I('plus')}</button></div>${html || '<div class="empty">Nothing planned for the next 5 days.</div>'}</div>`;
   }
+  function cardTarget() {
+    const r = (S.data.daily || []).find(x => x.date === today()) || {};
+    const tgt = num(S.data.lists.dialTarget);
+    const p = tgt ? Math.min(100, Math.round(num(r.dials) / tgt * 100)) : 0;
+    return `<div class="glass card" id="card-target"><div class="card-h"><span class="cap">Daily target</span><a class="more" href="#daily">Log ${I('chevR')}</a></div>
+      <div class="ring" style="--p:${p}"><div><div><b>${num(r.dials)}</b><span>of ${tgt} dials</span></div></div></div>
+      <div style="display:flex;justify-content:space-around;font-size:12.5px;text-align:center"><div><b>${num(r.connected)}</b><div class="muted">Connected</div></div><div><b>${num(r.catalogs)}</b><div class="muted">Catalogs</div></div><div><b>${num(r.orders)}</b><div class="muted">Orders</div></div></div></div>`;
+  }
+  function cardHot() {
+    const L = leads().filter(l => l.interest === 'Hot' && isOpen(l)).sort((a, b) => num(b.quote) - num(a.quote)).slice(0, 6);
+    return `<div class="glass card" id="card-hot"><div class="card-h"><span class="cap">${I('fire')} Hot leads</span><button class="more" data-act="goto-filter" data-f="hot">All ${I('chevR')}</button></div>
+      ${L.length ? `<div class="mini-list">${L.map(l => `<div class="it" data-act="edit-lead" data-id="${esc(l.id)}"><span class="dotc" style="background:#EA580C"></span><span>${esc(l.business)}</span><em>${num(l.quote) ? money(l.quote) : esc(l.stage)}</em></div>`).join('')}</div>` : '<div class="empty">No open hot leads.</div>'}</div>`;
+  }
+  function cardPipeline() {
+    const counts = (S.data.lists.stages || []).map(s => [s, leads().filter(l => (l.stage || 'New') === s).length]);
+    const max = Math.max(1, ...counts.map(x => x[1]));
+    return `<div class="glass card" id="card-pipeline"><div class="card-h"><span class="cap">${I('layers')} Pipeline</span></div>
+      <div class="pipe">${counts.map(x => `<div class="st${x[0] === 'Won' ? ' won' : ''}" data-act="stage-leads" data-stage="${esc(x[0])}"><span>${esc(x[0])}</span><b>${x[1]}</b><div class="tr"><span style="width:${x[1] / max * 100}%"></span></div></div>`).join('')}</div></div>`;
+  }
+
+  /* ================= leads ================= */
   const FILTERS = [
-    ['all', 'All', function () { return true; }],
-    ['due', 'Today + overdue', function (l) { const f = fuOf(l); return f === 'Today' || f === 'Overdue'; }],
-    ['hot', 'Hot', function (l) { return l.interest === 'Hot' && isOpen(l); }],
-    ['new', 'Not called', function (l) { return !l.callStatus || l.callStatus === 'Not called'; }],
-    ['quotes', 'Quotes', function (l) { return l.stage === 'Quotation sent' || l.stage === 'Negotiation'; }],
-    ['nodate', 'No follow-up date', function (l) { return fuOf(l) === 'No date set'; }],
-    ['won', 'Won', function (l) { return l.stage === 'Won'; }],
-    ['lost', 'Lost', function (l) { return l.stage === 'Lost'; }]
+    ['all', 'All', () => true],
+    ['due', 'Today + overdue', l => ['Today', 'Overdue'].includes(fuOf(l))],
+    ['hot', 'Hot', l => l.interest === 'Hot' && isOpen(l)],
+    ['new', 'Not called', l => !l.callStatus || l.callStatus === 'Not called'],
+    ['quotes', 'Quotes', l => l.stage === 'Quotation sent' || l.stage === 'Negotiation'],
+    ['nodate', 'No follow-up date', l => fuOf(l) === 'No date'],
+    ['won', 'Won', l => l.stage === 'Won'],
+    ['lost', 'Lost', l => l.stage === 'Lost']
   ];
-
-  function viewLeads() {
-    const all = leadsList();
-    const f = FILTERS.find(function (x) { return x[0] === S.filter; }) || FILTERS[0];
+  function filteredLeads() {
+    const f = (FILTERS.find(x => x[0] === S.filter) || FILTERS[0])[2];
     const q = S.search.trim().toLowerCase();
-    let rows = all.filter(f[2]);
-    if (S.stageFilter) rows = rows.filter(function (l) { return l.stage === S.stageFilter; });
-    if (q) rows = rows.filter(function (l) {
-      return [l.business, l.contact, l.phone, l.city, l.state, l.source, l.type, l.id].join(' ').toLowerCase().indexOf(q) > -1;
-    });
-    rows.sort(function (a, b) {
-      const fa = fuOf(a), fb = fuOf(b);
-      const rank = { Overdue: 0, Today: 1, Upcoming: 2, 'No date set': 3, Closed: 4 };
-      if (rank[fa] !== rank[fb]) return rank[fa] - rank[fb];
-      return String(a.nextFollowUp || '9').localeCompare(String(b.nextFollowUp || '9')) || String(b.date).localeCompare(String(a.date));
-    });
-    return '' +
-      '<div class="page-head"><div><span class="pill">Leads</span><h1 style="margin-top:10px">Saare <span class="accent">leads</span></h1><p class="muted">' + all.length + ' leads · ' + rows.length + ' dikh rahe hain' + (S.stageFilter ? ' · Stage: ' + esc(S.stageFilter) + ' <a href="#" data-act="clear-stage" class="accent">hatao</a>' : '') + '</p></div>' +
-      '<button class="btn primary desk-only" data-act="new-lead">' + I('plus') + ' New lead</button></div>' +
-      '<div class="toolbar">' +
-        '<label class="search">' + I('search') + '<input id="leadSearch" type="search" placeholder="Naam, phone, city, source..." value="' + esc(S.search) + '"></label>' +
-        '<div class="chips">' + FILTERS.map(function (x) {
-          return '<button class="fchip' + (S.filter === x[0] ? ' on' : '') + '" data-filter="' + x[0] + '">' + x[1] + '<b>' + all.filter(x[2]).length + '</b></button>';
-        }).join('') + '</div>' +
-      '</div>' +
-      (rows.length ? '<div class="lead-grid">' + rows.map(leadCard).join('') + '</div>' : '<div class="empty">Koi lead nahi mila.<br><br><button class="btn ghost sm" data-act="new-lead">' + I('plus') + ' Naya lead add karo</button></div>');
+    const rank = { Overdue: 0, Today: 1, Upcoming: 2, 'No date': 3, Closed: 4 };
+    return leads().filter(f)
+      .filter(l => !S.stageFilter || (l.stage || 'New') === S.stageFilter)
+      .filter(l => !S.stateFilter || l.state === S.stateFilter)
+      .filter(l => !q || [l.business, l.contact, l.phone, l.city, l.state, l.source, l.type, l.id, l.notes].join(' ').toLowerCase().includes(q))
+      .sort((a, b) => (rank[fuOf(a)] - rank[fuOf(b)]) || String(a.nextFollowUp || '9').localeCompare(String(b.nextFollowUp || '9')) || String(b.date).localeCompare(String(a.date)));
   }
-
+  function fuPill(l) {
+    const f = fuOf(l);
+    if (f === 'Closed') return '';
+    if (f === 'No date') return '<span class="pill">No date</span>';
+    return `<span class="pill ${f === 'Overdue' || f === 'Today' ? f : ''}">${f === 'Today' ? 'Today' : fmtD(l.nextFollowUp)}</span>`;
+  }
+  const stagePill = l => `<span class="pill ${l.stage === 'Won' || l.stage === 'Lost' ? l.stage : ''}">${esc(l.stage || 'New')}</span>`;
+  function actBtns(l, small) {
+    const tel = telLink(l.phone);
+    if (small) {
+      return `<div class="row-act">${tel ? `<a class="ibtn" href="${tel}" title="Call">${I('phone')}</a>` : ''}${l.phone ? `<button class="ibtn wa" data-act="wa" data-id="${esc(l.id)}" title="WhatsApp">${I('wa')}</button>` : ''}<button class="ibtn ok" data-act="call-done" data-id="${esc(l.id)}" title="Call done">${I('check')}</button></div>`;
+    }
+    return `<div class="acts">${tel ? `<a class="act" href="${tel}">${I('phone')}Call</a>` : `<span class="act" style="opacity:.4">${I('phone')}Call</span>`}
+      ${l.phone ? `<button class="act wa" data-act="wa" data-id="${esc(l.id)}">${I('wa')}WhatsApp</button>` : `<span class="act" style="opacity:.4">${I('wa')}WhatsApp</span>`}
+      <button class="act done" data-act="call-done" data-id="${esc(l.id)}">${I('check')}Call done</button>
+      <button class="act" data-act="edit-lead" data-id="${esc(l.id)}" aria-label="Edit">${I('edit')}</button></div>`;
+  }
+  function leadTable(list, compact) {
+    return `<table><thead><tr><th>Name</th>${compact ? '' : '<th>Phone</th><th>Location</th><th>Source</th>'}<th>Interest</th><th>Stage</th><th>Follow-up</th>${compact ? '' : '<th class="num">Value</th>'}<th class="num"></th></tr></thead><tbody>
+      ${list.map(l => {
+        const amt = l.stage === 'Won' ? num(l.orderValue) : num(l.quote);
+        return `<tr><td class="clickable" data-act="edit-lead" data-id="${esc(l.id)}"><div class="nm">${esc(l.business)}</div><div class="sub">${esc(l.contact || '')}${compact && l.city ? ' · ' + esc(l.city) : ''}</div></td>
+          ${compact ? '' : `<td class="sub">${esc(l.phone || '')}</td><td><div>${esc(l.city || '')}</div><div class="sub">${esc(l.state || '')}</div></td><td class="sub">${esc(l.source || '')}</td>`}
+          <td>${l.interest ? `<span class="pill ${cls(l.interest)}">${esc(l.interest)}</span>` : ''}</td><td>${stagePill(l)}</td><td>${fuPill(l)}</td>
+          ${compact ? '' : `<td class="num"><b>${amt ? money(amt) : ''}</b></td>`}<td class="num">${actBtns(l, true)}</td></tr>`;
+      }).join('')}</tbody></table>`;
+  }
   function leadCard(l) {
-    const fu = fuOf(l);
-    const fuChip = fu === 'Closed' ? '' : '<span class="chip ' + cls(fu) + '">' + (l.nextFollowUp ? (fu === 'Overdue' ? 'Overdue · ' : fu === 'Today' ? 'Aaj · ' : '') + fmtD(l.nextFollowUp) : 'No date') + '</span>';
-    const amount = l.stage === 'Won' ? num(l.orderValue) : num(l.quote);
-    const tel = telLink(l.phone), wa = waLink(l.phone);
-    return '<article class="lead-card">' +
-      '<div class="lc-top" data-act="edit-lead" data-id="' + esc(l.id) + '"><div><h3>' + esc(l.business) + '</h3><p class="muted">' + esc([l.contact, l.city].filter(Boolean).join(' · ')) + '</p></div>' +
-        (l.interest ? '<span class="badge ' + cls(l.interest) + '">' + esc(l.interest) + '</span>' : '') + '</div>' +
-      '<div class="lc-meta"><span class="chip stage ' + cls(l.stage) + '">' + esc(l.stage || 'New') + '</span>' + fuChip +
-        (l.source ? '<span class="chip">' + esc(l.source) + '</span>' : '') +
-        (amount ? '<span class="amt">' + inrShort(amount) + '</span>' : '') + '</div>' +
-      (l.notes ? '<p class="lc-note">' + esc(l.notes) + '</p>' : '') +
-      '<div class="lc-actions">' +
-        (tel ? '<a class="act" href="' + tel + '">' + I('phone') + 'Call</a>' : '<span class="act" style="opacity:.4">' + I('phone') + 'Call</span>') +
-        (wa ? '<a class="act wa" href="' + wa + '" target="_blank" rel="noopener">' + I('wa') + 'WA</a>' : '<span class="act" style="opacity:.4">' + I('wa') + 'WA</span>') +
-        '<button class="act done" data-act="call-done" data-id="' + esc(l.id) + '">' + I('check') + 'Call done</button>' +
-        '<button class="act" data-act="edit-lead" data-id="' + esc(l.id) + '" aria-label="Edit">' + I('edit') + '</button>' +
-      '</div></article>';
+    const amt = l.stage === 'Won' ? num(l.orderValue) : num(l.quote);
+    return `<article class="glass lcard"><div class="top" data-act="edit-lead" data-id="${esc(l.id)}"><div><h3>${esc(l.business)}</h3><p>${esc([l.contact, l.city, l.state].filter(Boolean).join(' · '))}</p></div>${l.interest ? `<span class="pill ${cls(l.interest)}">${esc(l.interest)}</span>` : ''}</div>
+      <div class="meta">${stagePill(l)}${fuPill(l)}${l.source ? `<span class="pill">${esc(l.source)}</span>` : ''}${amt ? `<span class="amt">${money(amt)}</span>` : ''}</div>
+      ${l.notes ? `<p class="note">${esc(l.notes)}</p>` : ''}${actBtns(l)}</article>`;
+  }
+  function viewLeads() {
+    const all = leads();
+    const rows = filteredLeads();
+    const active = [];
+    if (S.stageFilter) active.push(`<button class="active-filter" data-act="clear-stage">Stage: ${esc(S.stageFilter)} ${I('x')}</button>`);
+    if (S.stateFilter) active.push(`<button class="active-filter" data-act="clear-state">State: ${esc(S.stateFilter)} ${I('x')}</button>`);
+    if (S.search) active.push(`<button class="active-filter" data-act="clear-search">Search: "${esc(S.search)}" ${I('x')}</button>`);
+    return `<div class="page-h"><div><h1>Leads</h1><p>${all.length} leads · ${rows.length} shown</p></div><button class="btn orange hide-m" data-act="new-lead">${I('plus')} New lead</button></div>
+      <div class="fchips">${FILTERS.map(x => `<button class="fchip${S.filter === x[0] ? ' on' : ''}" data-filter="${x[0]}">${x[1]} <b>${all.filter(x[2]).length}</b></button>`).join('')}</div>
+      ${active.length ? `<div class="toolbar">${active.join('')}</div>` : ''}
+      ${rows.length ? (isMobile() ? `<div class="lead-cards">${rows.map(leadCard).join('')}</div>` : `<div class="glass card" style="padding:6px 8px"><div class="tbl-wrap">${leadTable(rows)}</div></div>`)
+        : `<div class="glass card empty">No leads found.<br><br><button class="btn orange sm" data-act="new-lead">${I('plus')} Add a lead</button></div>`}`;
   }
 
-  /* ---------------- follow-ups ---------------- */
+  /* ================= follow-ups ================= */
   function viewFollowups() {
     const t = today();
-    const open = leadsList().filter(isOpen);
-    const overdue = open.filter(function (l) { return l.nextFollowUp && l.nextFollowUp < t; }).sort(byFu);
-    const tod = open.filter(function (l) { return l.nextFollowUp === t; });
-    const week = open.filter(function (l) { return l.nextFollowUp > t && l.nextFollowUp <= addDays(t, 7); }).sort(byFu);
-    const nodate = open.filter(function (l) { return !l.nextFollowUp && l.callStatus && l.callStatus !== 'Not called'; });
-    const grp = function (title, list, c, emptyMsg) {
-      return '<div class="group-title ' + c + '">' + title + ' <span class="count">' + list.length + '</span></div>' +
-        (list.length ? '<div class="lead-grid">' + list.map(leadCard).join('') + '</div>' : '<p class="muted" style="margin:0 0 6px">' + emptyMsg + '</p>');
-    };
-    return '<div class="page-head"><div><span class="pill">Follow-ups</span><h1 style="margin-top:10px">Aaj kisko <span class="accent">call</span> karna hai</h1><p class="muted">Call ke baad "Call done" dabao aur agli date set karo.</p></div></div>' +
-      grp('Overdue', overdue, 'red', 'Koi overdue nahi. Badhiya!') +
-      grp('Aaj', tod, 'amber', 'Aaj ka koi follow-up nahi.') +
-      grp('Agle 7 din', week, '', 'Agle hafte ka koi follow-up nahi.') +
-      (nodate.length ? grp('Follow-up date nahi hai', nodate, '', '') : '');
+    const open = leads().filter(isOpen);
+    const by = (a, b) => String(a.nextFollowUp).localeCompare(String(b.nextFollowUp));
+    const groups = [
+      ['Overdue', open.filter(l => l.nextFollowUp && l.nextFollowUp < t).sort(by), 'red', 'Nothing overdue.'],
+      ['Today', open.filter(l => l.nextFollowUp === t), 'amber', 'No calls planned for today.'],
+      ['Next 7 days', open.filter(l => l.nextFollowUp > t && l.nextFollowUp <= addDays(t, 7)).sort(by), '', 'Nothing planned for next week.'],
+      ['No follow-up date', open.filter(l => !l.nextFollowUp && l.callStatus && l.callStatus !== 'Not called'), '', '']
+    ];
+    return '<div class="page-h"><div><h1>Follow-ups</h1><p>Tap "Call done" after each call and pick the next date.</p></div></div>' +
+      groups.filter(g => g[1].length || g[3]).map(g => `<div class="grp-t ${g[2]}">${g[0]} <span class="n">${g[1].length}</span></div>` +
+        (g[1].length ? (isMobile() ? `<div class="lead-cards">${g[1].map(leadCard).join('')}</div>` : `<div class="glass card" style="padding:6px 8px"><div class="tbl-wrap">${leadTable(g[1])}</div></div>`) : `<p class="muted" style="margin:0">${g[3]}</p>`)).join('');
   }
-  function byFu(a, b) { return String(a.nextFollowUp).localeCompare(String(b.nextFollowUp)); }
 
-  /* ---------------- platforms ---------------- */
+  /* ================= platforms ================= */
   function viewPlatforms() {
-    const rows = (S.data.platforms || []).slice().sort(function (a, b) { return String(b.week).localeCompare(String(a.week)) || String(a.platform).localeCompare(String(b.platform)); });
-    const e = S.editPlat || { week: monday(today()), platform: S.data.lists.sources[0] || '' };
-    return '<div class="page-head"><div><span class="pill">Platforms</span><h1 style="margin-top:10px">Har hafte ka <span class="accent">platform</span> data</h1><p class="muted">Posts, reach, DMs aur ad spend bharo. Leads, won aur revenue Leads se apne aap aate hain.</p></div></div>' +
-      '<div class="grid g2" style="align-items:start">' +
-        '<form class="card" id="platForm"><div class="card-title"><h3>' + (S.editPlat ? 'Entry badlo' : 'Nayi weekly entry') + '</h3>' + (S.editPlat ? '<button type="button" class="btn subtle sm" data-act="plat-new">Nayi entry</button>' : '') + '</div>' +
-          '<div class="frow"><label class="field"><span>Week start (Monday)</span><input type="date" name="week" value="' + esc(e.week) + '" required></label>' +
-          '<label class="field"><span>Platform</span>' + select('platform', S.data.lists.sources, e.platform, false) + '</label></div>' +
-          '<div class="frow3" style="margin-top:12px">' + ['posts:Posts / reels', 'reach:Reach', 'followers:Followers gained', 'dms:DMs / inquiries', 'adSpend:Ad spend (₹)'].map(function (f) {
-            const p = f.split(':');
-            return '<label class="field"><span>' + p[1] + '</span><input type="number" inputmode="numeric" min="0" name="' + p[0] + '" value="' + esc(e[p[0]] === undefined ? '' : e[p[0]]) + '"></label>';
-          }).join('') + '</div>' +
-          '<div class="m-foot" style="position:static;margin-top:16px">' + (S.editPlat ? '<button type="button" class="btn danger sm" data-act="plat-del">' + I('trash') + ' Delete</button>' : '') + '<span class="spacer"></span><button class="btn primary" type="submit">Save</button></div>' +
-        '</form>' +
-        '<div><div class="row-list">' + (rows.length ? rows.map(function (r) {
-          return '<div class="row-item" data-act="plat-edit" data-week="' + esc(r.week) + '" data-platform="' + esc(r.platform) + '"><span class="t">' + esc(r.platform) + '</span><span class="muted">Week ' + fmtD(r.week) + '</span>' +
-            '<div class="m"><span>Leads <b>' + num(r.leads) + '</b></span><span>Won <b>' + num(r.won) + '</b></span><span>Revenue <b>' + inrShort(r.revenue) + '</b></span><span>Spend <b>' + inrShort(r.adSpend) + '</b></span><span>CPL <b>' + inrShort(r.cpl) + '</b></span><span>ROAS <b>' + num(r.roas).toFixed(1) + 'x</b></span><span>Reach <b>' + num(r.reach).toLocaleString('en-IN') + '</b></span><span>DMs <b>' + num(r.dms) + '</b></span></div></div>';
-        }).join('') : '<div class="empty">Abhi koi entry nahi hai.</div>') + '</div></div>' +
-      '</div>';
+    const rows = (S.data.platforms || []).slice().sort((a, b) => String(b.week).localeCompare(String(a.week)) || String(a.platform).localeCompare(String(b.platform)));
+    const e = S.editPlat || { week: monday(today()), platform: (S.data.lists.sources || [])[0] || '' };
+    const numF = (k, label) => `<label class="field"><span>${label}</span><input type="number" inputmode="numeric" min="0" name="${k}" value="${esc(e[k] == null ? '' : e[k])}"></label>`;
+    return `<div class="page-h"><div><h1>Platforms</h1><p>Weekly numbers per platform. Leads, orders and revenue come from your leads automatically.</p></div></div>
+      <div class="dash"><div class="col"><div class="glass card">${rows.length ? `<div class="tbl-wrap"><table><thead><tr><th>Week</th><th>Platform</th><th class="num">Posts</th><th class="num">Reach</th><th class="num">DMs</th><th class="num">Spend</th><th class="num">Leads</th><th class="num">Won</th><th class="num">Revenue</th><th class="num">CPL</th><th class="num">ROAS</th></tr></thead><tbody>
+          ${rows.map(r => `<tr class="clickable" data-act="plat-edit" data-week="${esc(r.week)}" data-platform="${esc(r.platform)}"><td>${fmtD(r.week)}</td><td class="nm">${esc(r.platform)}</td><td class="num">${num(r.posts)}</td><td class="num">${num(r.reach).toLocaleString('en-IN')}</td><td class="num">${num(r.dms)}</td><td class="num">${money(r.adSpend)}</td><td class="num"><b>${num(r.leads)}</b></td><td class="num">${num(r.won)}</td><td class="num">${money(r.revenue)}</td><td class="num">${money(r.cpl)}</td><td class="num">${num(r.roas).toFixed(1)}x</td></tr>`).join('')}
+          </tbody></table></div>` : '<div class="empty">No weekly entries yet.</div>'}</div></div>
+      <div class="col"><form class="glass card" id="platForm"><div class="card-h"><span class="cap">${S.editPlat ? 'Edit entry' : 'New weekly entry'}</span>${S.editPlat ? '<button type="button" class="btn line sm" data-act="plat-new">New</button>' : ''}</div>
+        <div style="display:grid;gap:12px"><label class="field"><span>Week starting (Monday)</span><input type="date" name="week" value="${esc(e.week)}" required></label>
+        <label class="field"><span>Platform</span>${select('platform', S.data.lists.sources, e.platform)}</label>
+        <div class="f2">${numF('posts', 'Posts / reels')}${numF('reach', 'Reach')}${numF('followers', 'Followers gained')}${numF('dms', 'DMs / inquiries')}</div>
+        ${numF('adSpend', 'Ad spend (₹)')}</div>
+        <div class="m-foot" style="position:static;background:none">${S.editPlat ? `<button type="button" class="btn danger sm" data-act="plat-del">${I('trash')}</button>` : ''}<span class="sp"></span><button class="btn primary" type="submit">Save</button></div></form></div></div>`;
   }
 
-  /* ---------------- daily log ---------------- */
-  const DAILY_F = [['dials', 'Dials'], ['connected', 'Connected'], ['hotWarm', 'Hot + warm leads'], ['catalogs', 'Catalogs sent'], ['quotes', 'Quotes sent'], ['orders', 'Orders']];
+  /* ================= daily log ================= */
+  const DAILY_F = [['dials', 'Dials'], ['connected', 'Connected'], ['hotWarm', 'Hot + warm'], ['catalogs', 'Catalogs sent'], ['quotes', 'Quotes sent'], ['orders', 'Orders']];
   function viewDaily() {
     const date = S.dailyDate || today();
-    const r = (S.data.daily || []).find(function (x) { return x.date === date; }) || {};
-    const target = num(S.data.lists.dialTarget);
-    const p = target ? Math.min(100, Math.round(num(r.dials) / target * 100)) : 0;
-    const rows = (S.data.daily || []).slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).slice(0, 21);
-    return '<div class="page-head"><div><span class="pill">Daily log</span><h1 style="margin-top:10px">Aaj ka <span class="accent">calling</span> hisaab</h1><p class="muted">Din bhar + dabate raho, shaam ko Save karo. Same date dobara save karoge to update ho jayega.</p></div></div>' +
-      '<div class="grid g2" style="align-items:start">' +
-        '<form class="card" id="dailyForm">' +
-          '<div class="frow" style="align-items:center"><label class="field"><span>Date</span><input type="date" name="date" id="dailyDate" value="' + esc(date) + '" required></label>' +
-          '<div class="ring" style="--p:' + p + '"><div><div><b>' + num(r.dials) + '</b><span>of ' + target + ' dials</span></div></div></div></div>' +
-          '<div class="frow" style="margin-top:14px">' + DAILY_F.map(function (f) {
-            return '<label class="field"><span>' + f[1] + '</span><div class="counter"><button type="button" data-step="-1" data-for="' + f[0] + '">−</button><input type="number" inputmode="numeric" min="0" name="' + f[0] + '" value="' + num(r[f[0]]) + '"><button type="button" data-step="1" data-for="' + f[0] + '">+</button></div></label>';
-          }).join('') + '</div>' +
-          '<div class="frow" style="margin-top:12px"><label class="field"><span>Order value (₹)</span><input type="number" inputmode="numeric" min="0" name="orderValue" value="' + esc(r.orderValue || '') + '"></label>' +
-          '<label class="field"><span>Notes</span><input name="notes" value="' + esc(r.notes || '') + '"></label></div>' +
-          '<div class="m-foot" style="position:static;margin-top:16px">' + (r.date ? '<button type="button" class="btn danger sm" data-act="daily-del">' + I('trash') + ' Delete</button>' : '') + '<span class="spacer"></span><button class="btn primary" type="submit">Save</button></div>' +
-        '</form>' +
-        '<div class="row-list">' + (rows.length ? rows.map(function (x) {
-          return '<div class="row-item" data-act="daily-pick" data-date="' + esc(x.date) + '"><span class="t">' + fmtD(x.date) + '</span><span class="muted">' + pct(x.connectRate) + ' connect</span>' +
-            '<div class="m"><span>Dials <b>' + num(x.dials) + '</b></span><span>Connected <b>' + num(x.connected) + '</b></span><span>Hot+warm <b>' + num(x.hotWarm) + '</b></span><span>Catalogs <b>' + num(x.catalogs) + '</b></span><span>Quotes <b>' + num(x.quotes) + '</b></span><span>Orders <b>' + num(x.orders) + '</b></span><span>Target <b>' + pct(x.targetPct) + '</b></span></div></div>';
-        }).join('') : '<div class="empty">Abhi koi entry nahi hai.</div>') + '</div>' +
-      '</div>';
+    const r = (S.data.daily || []).find(x => x.date === date) || {};
+    const tgt = num(S.data.lists.dialTarget);
+    const p = tgt ? Math.min(100, Math.round(num(r.dials) / tgt * 100)) : 0;
+    const rows = (S.data.daily || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 30);
+    const form = `<form class="glass card" id="dailyForm"><div class="card-h"><span class="cap">Day entry</span></div>
+        <label class="field"><span>Date</span><input type="date" name="date" id="dailyDate" value="${esc(date)}" required></label>
+        <div class="ring" style="--p:${p};margin-top:14px"><div><div><b>${num(r.dials)}</b><span>of ${tgt} dials</span></div></div></div>
+        <div class="f2">${DAILY_F.map(f => `<label class="field"><span>${f[1]}</span><div class="counter"><button type="button" data-step="-1" data-for="${f[0]}">−</button><input type="number" inputmode="numeric" min="0" name="${f[0]}" value="${num(r[f[0]])}"><button type="button" data-step="1" data-for="${f[0]}">+</button></div></label>`).join('')}</div>
+        <div style="display:grid;gap:12px;margin-top:12px"><label class="field"><span>Order value (₹)</span><input type="number" inputmode="numeric" min="0" name="orderValue" value="${esc(r.orderValue || '')}"></label>
+        <label class="field"><span>Notes</span><input name="notes" value="${esc(r.notes || '')}"></label></div>
+        <div class="m-foot" style="position:static;background:none">${r.date ? `<button type="button" class="btn danger sm" data-act="daily-del">${I('trash')}</button>` : ''}<span class="sp"></span><button class="btn primary" type="submit">Save</button></div></form>`;
+    const table = `<div class="glass card">${rows.length ? `<div class="tbl-wrap"><table><thead><tr><th>Date</th><th class="num">Dials</th><th class="num">Connected</th><th class="num">Hot+warm</th><th class="num">Catalogs</th><th class="num">Quotes</th><th class="num">Orders</th><th class="num">Connect</th><th class="num">Target</th></tr></thead><tbody>
+          ${rows.map(x => `<tr class="clickable" data-act="daily-pick" data-date="${esc(x.date)}"><td class="nm">${fmtD(x.date)}</td><td class="num"><b>${num(x.dials)}</b></td><td class="num">${num(x.connected)}</td><td class="num">${num(x.hotWarm)}</td><td class="num">${num(x.catalogs)}</td><td class="num">${num(x.quotes)}</td><td class="num">${num(x.orders)}</td><td class="num">${pct(x.connectRate)}</td><td class="num">${pct(x.targetPct)}</td></tr>`).join('')}
+        </tbody></table></div>` : '<div class="empty">No entries yet.</div>'}</div>`;
+    return `<div class="page-h"><div><h1>Daily Log</h1><p>Tap + during the day, save in the evening. Saving the same date again updates it.</p></div></div>
+      ${isMobile() ? form + table : `<div class="dash"><div class="col">${table}</div><div class="col">${form}</div></div>`}`;
   }
 
-  /* ---------------- settings ---------------- */
-  const LIST_KEYS = [['sources', 'Lead sources / platforms'], ['types', 'Business types'], ['products', 'Product interest'], ['callStatuses', 'Call status'], ['interests', 'Interest level'], ['stages', 'Stages'], ['lostReasons', 'Lost reasons']];
+  /* ================= settings ================= */
+  const TABS = [['appearance', 'Appearance', 'palette'], ['dashboard', 'Dashboard', 'layout'], ['business', 'Business', 'briefcase'], ['lists', 'Dropdown lists', 'list'], ['security', 'Security', 'shield'], ['connection', 'Connection', 'link']];
+  const LIST_KEYS = [['sources', 'Lead sources / platforms'], ['stages', 'Stages'], ['types', 'Business types'], ['products', 'Product interest'], ['callStatuses', 'Call status'], ['interests', 'Interest level'], ['lostReasons', 'Lost reasons'], ['states', 'States (used by the map)']];
   function viewSettings() {
-    const L = S.data.lists;
-    return '<div class="page-head"><div><span class="pill">Settings</span><h1 style="margin-top:10px">Settings</h1></div></div>' +
-      '<div class="grid g2" style="align-items:start">' +
-        '<div class="card settings-list"><h3>Connection</h3>' +
-          '<div class="kv"><span>Mode</span><span>' + (isDemo() ? 'Demo' : 'Google Sheet') + '</span></div>' +
-          '<div class="kv"><span>Apps Script URL</span><span>' + esc(isDemo() ? 'nahi' : S.api) + '</span></div>' +
-          '<div class="kv"><span>Leads</span><span>' + leadsList().length + '</span></div>' +
-          (S.data.sheetUrl ? '<a class="btn ghost block" href="' + esc(S.data.sheetUrl) + '" target="_blank" rel="noopener">' + I('ext') + ' Google Sheet kholo</a>' : '') +
-          '<button class="btn subtle block" data-act="sync">' + I('sync') + ' Abhi sync karo</button>' +
-          '<button class="btn danger block" data-act="logout">' + I('logout') + ' Logout</button>' +
-        '</div>' +
-        '<form class="card" id="listsForm"><div class="card-title"><h3>Dropdown options</h3></div><p class="muted" style="margin:0 0 12px;font-size:13px">Har line me ek option. Ye sheet ke Lists tab me save hoga.</p>' +
-          '<label class="field" style="margin-bottom:12px"><span>Daily dial target</span><input type="number" min="0" name="dialTarget" value="' + num(L.dialTarget) + '"></label>' +
-          LIST_KEYS.map(function (k) {
-            return '<label class="field" style="margin-bottom:12px"><span>' + k[1] + '</span><textarea name="' + k[0] + '" rows="4">' + esc((L[k[0]] || []).join('\n')) + '</textarea></label>';
-          }).join('') +
-          '<button class="btn primary block" type="submit">Save options</button>' +
-        '</form>' +
-      '</div>';
+    if (!S.draft) S.draft = JSON.parse(JSON.stringify(S.settings));
+    const d = S.draft;
+    const t = S.setTab;
+    const seg = (key, opts) => `<div class="seg">${opts.map(o => `<button type="button" data-set="${key}" data-val="${o[0]}" class="${String(d[key]) === String(o[0]) ? 'on' : ''}">${o[1]}</button>`).join('')}</div>`;
+    const range = (key, min, max, unit) => `<div class="range"><input type="range" min="${min}" max="${max}" value="${num(d[key])}" data-range="${key}" data-unit="${unit}"><output id="out-${key}">${num(d[key])}${unit}</output></div>`;
+    const row = (label, sub, ctl) => `<div class="set-row"><div class="l">${label}${sub ? `<small>${sub}</small>` : ''}</div><div>${ctl}</div></div>`;
+    const colorRow = (key, label, sub, list) => row(label, sub, `<div class="colors">${list.map(c => `<button type="button" data-color="${key}" data-val="${c}" class="${d[key] === c ? 'on' : ''}" style="background:${c}"></button>`).join('')}<input type="color" data-colorpick="${key}" value="${esc(d[key])}"></div>`);
+    let body = '';
+    if (t === 'appearance') {
+      body = `<div class="glass card"><div class="card-h"><span class="cap">Background</span></div>
+          <div class="swatches">${BGS.map(b => `<button type="button" class="swatch bg-${b[0]}${d.bg === b[0] ? ' on' : ''}" data-bg="${b[0]}"><span>${b[1]}</span></button>`).join('')}
+            ${d.bgUrl ? `<button type="button" class="swatch${d.bg === 'custom' ? ' on' : ''}" data-bg="custom" style="background-image:url('${esc(d.bgUrl)}')"><span>My photo</span></button>` : ''}</div>
+          <div class="upload-row" style="margin-top:12px"><label class="btn line sm">${I('upload')} Upload your photo<input type="file" accept="image/*" data-upload="bg" hidden></label><span class="hint">Saved to your Google Drive, shows on all devices.</span></div>
+          ${row('Background blur', '', range('bgBlur', 0, 30, 'px'))}${row('Background dim', '', range('bgDim', 0, 70, '%'))}</div>
+        <div class="glass card"><div class="card-h"><span class="cap">Glass and shape</span></div>
+          ${row('Theme', '', seg('theme', [['light', 'Light'], ['dark', 'Dark']]))}
+          ${row('Card transparency', 'Lower = more see-through', range('glass', 20, 95, '%'))}
+          ${row('Glass blur', '', range('glassBlur', 0, 40, 'px'))}
+          ${row('Corner roundness', '', range('radius', 0, 12, 'px'))}
+          ${row('Text size', '', seg('fontSize', [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']]))}
+          ${row('Layout', '', seg('density', [['compact', 'Compact'], ['comfortable', 'Comfortable']]))}</div>
+        <div class="glass card"><div class="card-h"><span class="cap">Colours</span></div>
+          ${colorRow('accent', 'Main colour', 'Buttons, links, map', ACCENTS)}
+          ${colorRow('highlight', 'Highlight colour', 'Hello card, revenue, top state, New lead', HIGHLIGHTS)}</div>`;
+    } else if (t === 'dashboard') {
+      body = `<div class="glass card card-order"><div class="card-h"><span class="cap">Cards on the dashboard</span></div><p class="hint" style="margin-bottom:6px">Turn cards on or off and move them up or down.</p>
+          ${['main', 'side'].map(col => `<div class="cap" style="margin:12px 0 2px">${col === 'main' ? 'Main column' : 'Right column'}</div>` + d.cards.filter(c => (CARDS.find(k => k.id === c.id) || {}).col === col).map(c => {
+            const k = CARDS.find(x => x.id === c.id);
+            return `<div class="set-row"><div class="l">${k.name}<small>${k.desc}</small></div><div class="ctl"><button type="button" class="ibtn" data-move="${c.id}" data-dir="-1" title="Move up">${I('chevU')}</button><button type="button" class="ibtn" data-move="${c.id}" data-dir="1" title="Move down">${I('chevD')}</button><label class="switch"><input type="checkbox" data-card="${c.id}" ${c.on !== false ? 'checked' : ''}><span></span></label></div></div>`;
+          }).join('')).join('')}</div>
+        <div class="glass card"><div class="card-h"><span class="cap">Defaults</span></div>
+          ${row('Default time period', '', seg('period', [['month', 'This month'], ['30d', '30 days'], ['all', 'All time']]))}
+          ${row('Map shows', '', seg('mapMetric', [['revenue', 'Revenue'], ['orders', 'Orders'], ['leads', 'Leads']]))}
+          ${row('Amount format', '', seg('amountFormat', [['short', '₹1.2L'], ['full', '₹1,20,000']]))}</div>`;
+    } else if (t === 'business') {
+      body = `<div class="glass card"><div class="card-h"><span class="cap">Profile</span></div><div style="display:grid;gap:12px">
+          <div class="f2"><label class="field"><span>Company name</span><input data-text="company" value="${esc(d.company)}"></label><label class="field"><span>Your name</span><input data-text="userName" value="${esc(d.userName)}"></label></div>
+          <div class="upload-row"><span class="prev" style="background-image:url('${esc(d.logoUrl)}')"></span><label class="btn line sm">${I('upload')} Logo<input type="file" accept="image/*" data-upload="logo" hidden></label>
+            <span class="prev" style="background-image:url('${esc(d.avatarUrl)}')"></span><label class="btn line sm">${I('upload')} Profile photo<input type="file" accept="image/*" data-upload="avatar" hidden></label>
+            ${d.logoUrl || d.avatarUrl ? '<button type="button" class="btn line sm" data-act="clear-photos">Remove photos</button>' : ''}</div></div></div>
+        <div class="glass card"><div class="card-h"><span class="cap">Targets</span></div><div class="f2">
+          <label class="field"><span>Monthly revenue target (₹)</span><input type="number" min="0" data-text="revenueTarget" value="${esc(d.revenueTarget || '')}"></label>
+          <label class="field"><span>Daily dial target</span><input type="number" min="0" id="dialTarget" value="${num(S.data.lists.dialTarget)}"></label></div>
+          <p class="hint" style="margin-top:8px">The daily dial target is saved in the Lists tab of your sheet.</p></div>
+        <div class="glass card"><div class="card-h"><span class="cap">Follow-up quick buttons</span></div>
+          <label class="field"><span>Days, separated by commas</span><input data-text="quickDays" value="${esc(Array.isArray(d.quickDays) ? d.quickDays.join(', ') : d.quickDays)}"></label></div>
+        <div class="glass card"><div class="card-h"><span class="cap">WhatsApp templates</span><button type="button" class="btn line sm" data-act="tpl-add">${I('plus')} Add</button></div>
+          <p class="hint" style="margin-bottom:10px">Use {contact}, {business}, {city}, {company}, {me}. They are filled in from the lead.</p>
+          <div style="display:grid;gap:10px">${(d.waTemplates || []).map((tp, i) => `<div class="tpl"><div class="tpl-head"><label class="field" style="flex:1"><input data-tpl="${i}" data-k="name" value="${esc(tp.name)}" placeholder="Template name"></label><button type="button" class="ibtn" data-act="tpl-del" data-ti="${i}" title="Delete">${I('trash')}</button></div><label class="field"><textarea data-tpl="${i}" data-k="text" rows="3">${esc(tp.text)}</textarea></label></div>`).join('') || '<p class="hint">No templates.</p>'}</div></div>`;
+    } else if (t === 'lists') {
+      body = `<form class="glass card" id="listsForm" style="grid-column:1/-1"><div class="card-h"><span class="cap">Dropdown lists</span></div><p class="hint" style="margin-bottom:12px">One option per line. Saved to the Lists tab of your sheet.</p>
+          <div class="f2">${LIST_KEYS.map(k => `<label class="field"><span>${k[1]}</span><textarea name="${k[0]}" rows="6">${esc((S.data.lists[k[0]] || []).join('\n'))}</textarea></label>`).join('')}</div>
+          <div class="m-foot" style="position:static;background:none"><span class="sp"></span><button class="btn primary" type="submit">Save lists</button></div></form>`;
+    } else if (t === 'security') {
+      body = `<form class="glass card" id="pinForm"><div class="card-h"><span class="cap">Change PIN</span></div><div class="f2">
+          <label class="field"><span>New PIN (4 to 8 digits)</span><input type="password" inputmode="numeric" name="p1" maxlength="8" required></label>
+          <label class="field"><span>Confirm new PIN</span><input type="password" inputmode="numeric" name="p2" maxlength="8" required></label></div>
+          <div class="m-foot" style="position:static;background:none"><span class="sp"></span><button class="btn primary" type="submit">Update PIN</button></div></form>
+        <div class="glass card"><div class="card-h"><span class="cap">Lock</span></div>
+          ${row('Auto-lock', 'Ask for the PIN after no activity', `<label class="field"><select data-select="autoLock">${[[0, 'Never'], [5, '5 min'], [15, '15 min'], [30, '30 min'], [60, '1 hour']].map(o => `<option value="${o[0]}" ${num(d.autoLock) === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label>`)}
+          ${row('Remember this device', 'Open without the PIN on this phone or laptop', `<label class="switch"><input type="checkbox" id="rememberDev" ${store.get('pin', '') ? 'checked' : ''}><span></span></label>`)}
+          <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap"><button type="button" class="btn line" data-act="lock-now">${I('lock')} Lock now</button><button type="button" class="btn danger" data-act="logout">${I('logout')} Log out</button></div></div>`;
+    } else {
+      body = `<div class="glass card"><div class="card-h"><span class="cap">Connection</span></div>
+          ${row('Mode', '', isDemo() ? 'Demo' : 'Google Sheet')}
+          ${row('Server', CFG.apiUrl ? 'Set in config.js' : 'Saved on this device', `<span class="muted" style="font-size:12px;max-width:200px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle">${esc(isDemo() ? 'none' : S.api)}</span>`)}
+          ${row('Leads in sheet', '', String(leads().length))}
+          ${row('Last sync', '', S.lastSync ? new Date(S.lastSync).toLocaleString('en-IN') : '')}
+          <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">${S.data.sheetUrl ? `<a class="btn line" href="${esc(S.data.sheetUrl)}" target="_blank" rel="noopener">${I('ext')} Open Google Sheet</a>` : ''}<button type="button" class="btn line" data-act="sync">${I('sync')} Sync now</button></div></div>`;
+    }
+    const showSave = ['appearance', 'dashboard', 'business', 'security'].includes(t);
+    return `<div class="page-h"><div><h1>Settings</h1><p>Changes preview instantly. Press Save to keep them on all your devices.</p></div></div>
+      <div class="tabs">${TABS.map(x => `<button type="button" data-tab="${x[0]}" class="${t === x[0] ? 'on' : ''}">${I(x[2])}${x[1]}</button>`).join('')}</div>
+      <div class="row2" style="align-items:start">${body}</div>
+      ${showSave ? `<div class="sticky-save glass"><button type="button" class="btn line hide-m" data-act="set-reset">Reset to default</button><button type="button" class="btn line" data-act="set-cancel">Cancel</button><button type="button" class="btn primary" data-act="set-save">${I('check')} Save settings</button></div>` : ''}`;
+  }
+  const previewDraft = () => applyLook(mergeSettings(S.draft));
+
+  function compressImage(file, maxW) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        const sc = Math.min(1, maxW / Math.max(img.width, img.height));
+        const cv = document.createElement('canvas');
+        cv.width = Math.round(img.width * sc); cv.height = Math.round(img.height * sc);
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        URL.revokeObjectURL(url);
+        resolve(cv.toDataURL('image/jpeg', .82));
+      };
+      img.onerror = () => reject(new Error('Could not read the image'));
+      img.src = url;
+    });
   }
 
-  /* ---------------- modals ---------------- */
+  /* ================= modals ================= */
   function select(name, opts, val, blank) {
     opts = (opts || []).slice();
-    if (val && opts.indexOf(val) === -1) opts.unshift(val);
-    return '<select name="' + name + '">' + (blank ? '<option value=""></option>' : '') + opts.map(function (o) {
-      return '<option' + (o === val ? ' selected' : '') + '>' + esc(o) + '</option>';
-    }).join('') + '</select>';
+    if (val && !opts.includes(val)) opts.unshift(val);
+    return `<select name="${name}">${blank ? '<option value=""></option>' : ''}${opts.map(o => `<option${o === val ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
   }
   function openModal(html) {
+    hideTip();
     $('#modalCard').innerHTML = html;
     $('#modal').classList.remove('hidden');
     paintIcons($('#modalCard'));
     document.body.style.overflow = 'hidden';
   }
-  function closeModal() {
-    $('#modal').classList.add('hidden');
-    $('#modalCard').innerHTML = '';
-    document.body.style.overflow = '';
-  }
-
-  function findLead(id) { return leadsList().find(function (l) { return String(l.id) === String(id); }); }
+  function closeModal() { $('#modal').classList.add('hidden'); $('#modalCard').innerHTML = ''; document.body.style.overflow = ''; }
+  const findLead = id => leads().find(l => String(l.id) === String(id));
+  const quickDates = f => `<div class="quick" data-quick="${f}">${(S.settings.quickDays || []).map(d => `<button type="button" data-days="${d}">${num(d) === 1 ? 'Tomorrow' : num(d) === 30 ? '+1 month' : '+' + d + ' days'}</button>`).join('')}<button type="button" data-days="">No date</button></div>`;
 
   function leadForm(l) {
     const isNew = !l;
     l = l || { date: today(), stage: 'New', callStatus: 'Not called', calls: 0 };
     const L = S.data.lists;
-    const f = function (name, label, type, extra) {
-      return '<label class="field"><span>' + label + '</span><input name="' + name + '" type="' + (type || 'text') + '" value="' + esc(l[name] === undefined ? '' : l[name]) + '"' + (extra || '') + '></label>';
-    };
-    const s = function (name, label, opts) { return '<label class="field"><span>' + label + '</span>' + select(name, opts, l[name] || '', true) + '</label>'; };
-    openModal('<form id="leadForm" data-id="' + esc(l.id || '') + '">' +
-      '<div class="m-head"><div><h2>' + (isNew ? 'Naya lead' : esc(l.business)) + '</h2><p class="muted">' + (isNew ? 'Save karte hi sheet me nayi row ban jayegi' : esc(l.id) + (l.updatedAt ? ' · updated ' + esc(String(l.updatedAt).replace('T', ' ')) : '')) + '</p></div><button type="button" class="icon-btn" data-act="close-modal">' + I('x') + '</button></div>' +
-      '<div class="fsec"><div class="fsec-t">Business</div>' +
-        f('business', 'Business name *', 'text', ' required') +
-        '<div class="frow">' + f('contact', 'Contact person') + f('phone', 'Phone', 'tel', ' inputmode="tel"') + '</div>' +
-        '<div class="frow">' + f('city', 'City') + f('state', 'State') + '</div>' +
-        '<div class="frow">' + s('type', 'Business type', L.types) + s('product', 'Product interest', L.products) + '</div>' +
-        '<div class="frow">' + f('qty', 'Approx qty', 'number', ' inputmode="numeric" min="0"') + s('source', 'Lead source', L.sources) + '</div>' +
-      '</div>' +
-      '<div class="fsec"><div class="fsec-t">Calling status</div>' +
-        '<div class="frow">' + s('callStatus', 'Call status', L.callStatuses) + s('interest', 'Interest level', L.interests) + '</div>' +
-        '<div class="frow">' + s('stage', 'Stage', L.stages) + f('calls', 'Total calls', 'number', ' inputmode="numeric" min="0"') + '</div>' +
-        '<div class="frow">' + f('lastCall', 'Last call date', 'date') + f('nextFollowUp', 'Next follow-up', 'date') + '</div>' +
-        quickDates('nextFollowUp') +
-      '</div>' +
-      '<div class="fsec"><div class="fsec-t">Deal</div>' +
-        '<div class="frow">' + f('quote', 'Quote value (₹)', 'number', ' inputmode="numeric" min="0"') + f('orderValue', 'Order value (₹)', 'number', ' inputmode="numeric" min="0"') + '</div>' +
-        '<div class="frow">' + f('orderDate', 'Order date', 'date') + s('lostReason', 'Lost reason', L.lostReasons) + '</div>' +
-      '</div>' +
-      '<div class="fsec"><div class="fsec-t">Notes</div>' +
-        '<label class="field"><span>Notes</span><textarea name="notes" rows="3">' + esc(l.notes || '') + '</textarea></label>' +
-        f('date', 'Date added', 'date') +
-      '</div>' +
-      '<div class="m-foot">' + (isNew ? '' : '<button type="button" class="btn danger sm" data-act="delete-lead" data-id="' + esc(l.id) + '">' + I('trash') + '</button>') +
-        '<span class="spacer"></span><button type="button" class="btn subtle" data-act="close-modal">Cancel</button><button class="btn primary" type="submit">Save</button></div>' +
-      '</form>');
-  }
-
-  function quickDates(field) {
-    return '<div class="quick" data-quick="' + field + '">' + [[1, 'Kal'], [2, '+2 din'], [5, '+5 din'], [10, '+10 din'], [20, '+20 din'], [30, '+1 mahina']].map(function (q) {
-      return '<button type="button" data-days="' + q[0] + '">' + q[1] + '</button>';
-    }).join('') + '<button type="button" data-days="">Koi date nahi</button></div>';
+    const f = (n, label, type, extra) => `<label class="field"><span>${label}</span><input name="${n}" type="${type || 'text'}" value="${esc(l[n] == null ? '' : l[n])}"${extra || ''}></label>`;
+    const s = (n, label, opts) => `<label class="field"><span>${label}</span>${select(n, opts, l[n] || '', true)}</label>`;
+    openModal(`<form id="leadForm" data-id="${esc(l.id || '')}">
+      <div class="m-head"><div><h2>${isNew ? 'New lead' : esc(l.business)}</h2><p>${isNew ? 'A new row is added to your sheet on save' : esc(l.id) + (l.updatedAt ? ' · updated ' + esc(timeAgo(l.updatedAt)) : '')}</p></div><button type="button" class="ibtn" data-act="close-modal">${I('x')}</button></div>
+      <div class="fsec"><span class="cap">Business</span>${f('business', 'Business name *', 'text', ' required')}
+        <div class="f2">${f('contact', 'Contact person')}${f('phone', 'Phone', 'tel', ' inputmode="tel"')}</div>
+        <div class="f2">${f('city', 'City')}${s('state', 'State', L.states)}</div>
+        <div class="f2">${s('type', 'Business type', L.types)}${s('product', 'Product interest', L.products)}</div>
+        <div class="f2">${f('qty', 'Approx qty', 'number', ' inputmode="numeric" min="0"')}${s('source', 'Lead source', L.sources)}</div></div>
+      <div class="fsec"><span class="cap">Calling status</span>
+        <div class="f2">${s('callStatus', 'Call status', L.callStatuses)}${s('interest', 'Interest level', L.interests)}</div>
+        <div class="f2">${s('stage', 'Stage', L.stages)}${f('calls', 'Total calls', 'number', ' inputmode="numeric" min="0"')}</div>
+        <div class="f2">${f('lastCall', 'Last call date', 'date')}${f('nextFollowUp', 'Next follow-up', 'date')}</div>${quickDates('nextFollowUp')}</div>
+      <div class="fsec"><span class="cap">Deal</span>
+        <div class="f2">${f('quote', 'Quote value (₹)', 'number', ' inputmode="numeric" min="0"')}${f('orderValue', 'Order value (₹)', 'number', ' inputmode="numeric" min="0"')}</div>
+        <div class="f2">${f('orderDate', 'Order date', 'date')}${s('lostReason', 'Lost reason', L.lostReasons)}</div></div>
+      <div class="fsec"><span class="cap">Notes</span><label class="field"><textarea name="notes" rows="3" placeholder="Anything to remember about this lead">${esc(l.notes || '')}</textarea></label>${f('date', 'Date added', 'date')}</div>
+      <div class="m-foot">${isNew ? '' : `<button type="button" class="btn danger sm" data-act="delete-lead" data-id="${esc(l.id)}">${I('trash')}</button>`}<span class="sp"></span><button type="button" class="btn line" data-act="close-modal">Cancel</button><button class="btn primary" type="submit">Save</button></div></form>`);
   }
 
   function callDoneForm(l) {
     const L = S.data.lists;
-    openModal('<form id="callForm" data-id="' + esc(l.id) + '">' +
-      '<div class="m-head"><div><h2>Call done</h2><p class="muted">' + esc(l.business) + ' · ' + num(l.calls) + ' calls ab tak</p></div><button type="button" class="icon-btn" data-act="close-modal">' + I('x') + '</button></div>' +
-      '<div class="fsec">' +
-        '<div class="frow"><label class="field"><span>Call status</span>' + select('callStatus', L.callStatuses.filter(function (x) { return x !== 'Not called'; }), l.callStatus && l.callStatus !== 'Not called' ? l.callStatus : 'Connected', false) + '</label>' +
-        '<label class="field"><span>Interest level</span>' + select('interest', L.interests, l.interest || '', true) + '</label></div>' +
-        '<label class="field"><span>Stage</span>' + select('stage', L.stages, l.stage === 'New' || !l.stage ? 'Contacted' : l.stage, false) + '</label>' +
-        '<div id="wonFields" class="frow' + (l.stage === 'Won' ? '' : ' hidden') + '"><label class="field"><span>Order value (₹)</span><input type="number" min="0" name="orderValue" value="' + esc(l.orderValue || l.quote || '') + '"></label><label class="field"><span>Order date</span><input type="date" name="orderDate" value="' + esc(l.orderDate || today()) + '"></label></div>' +
-        '<div id="quoteField" class="' + (l.stage === 'Quotation sent' || l.stage === 'Negotiation' ? '' : 'hidden') + '"><label class="field"><span>Quote value (₹)</span><input type="number" min="0" name="quote" value="' + esc(l.quote || '') + '"></label></div>' +
-        '<div id="lostField" class="' + (l.stage === 'Lost' ? '' : 'hidden') + '"><label class="field"><span>Lost reason</span>' + select('lostReason', L.lostReasons, l.lostReason || '', true) + '</label></div>' +
-        '<label class="field"><span>Next follow-up</span><input type="date" name="nextFollowUp" value="' + esc(addDays(today(), 2)) + '"></label>' +
-        quickDates('nextFollowUp') +
-        '<label class="field"><span>Is call me kya hua? (note)</span><input name="note" placeholder="Jaise: catalog bheja, rate kam maanga..."></label>' +
-      '</div>' +
-      '<div class="m-foot"><span class="spacer"></span><button type="button" class="btn subtle" data-act="close-modal">Cancel</button><button class="btn primary" type="submit">' + I('check') + ' Save</button></div>' +
-      '</form>');
-    toggleStageFields($('#callForm'));
+    const st = !l.stage || l.stage === 'New' ? 'Contacted' : l.stage;
+    openModal(`<form id="callForm" data-id="${esc(l.id)}">
+      <div class="m-head"><div><h2>Call done</h2><p>${esc(l.business)} · ${num(l.calls)} calls so far</p></div><button type="button" class="ibtn" data-act="close-modal">${I('x')}</button></div>
+      <div class="fsec">
+        <div class="f2"><label class="field"><span>Call status</span>${select('callStatus', (L.callStatuses || []).filter(x => x !== 'Not called'), l.callStatus && l.callStatus !== 'Not called' ? l.callStatus : 'Connected')}</label>
+          <label class="field"><span>Interest level</span>${select('interest', L.interests, l.interest || '', true)}</label></div>
+        <label class="field"><span>Stage</span>${select('stage', L.stages, st)}</label>
+        <div id="wonFields" class="f2 ${st === 'Won' ? '' : 'hidden'}"><label class="field"><span>Order value (₹)</span><input type="number" min="0" name="orderValue" value="${esc(l.orderValue || l.quote || '')}"></label><label class="field"><span>Order date</span><input type="date" name="orderDate" value="${esc(l.orderDate || today())}"></label></div>
+        <div id="quoteField" class="${st === 'Quotation sent' || st === 'Negotiation' ? '' : 'hidden'}"><label class="field"><span>Quote value (₹)</span><input type="number" min="0" name="quote" value="${esc(l.quote || '')}"></label></div>
+        <div id="lostField" class="${st === 'Lost' ? '' : 'hidden'}"><label class="field"><span>Lost reason</span>${select('lostReason', L.lostReasons, l.lostReason || '', true)}</label></div>
+        <label class="field"><span>Next follow-up</span><input type="date" name="nextFollowUp" value="${esc(addDays(today(), 2))}"></label>
+        ${quickDates('nextFollowUp')}
+        <label class="field"><span>What happened on this call?</span><input name="note" placeholder="e.g. sent catalogue, asked for a lower rate"></label>
+      </div>
+      <div class="m-foot"><span class="sp"></span><button type="button" class="btn line" data-act="close-modal">Cancel</button><button class="btn primary" type="submit">${I('check')} Save</button></div></form>`);
   }
-
   function toggleStageFields(form) {
     const st = form.querySelector('[name=stage]').value;
-    const w = form.querySelector('#wonFields'), q = form.querySelector('#quoteField'), lo = form.querySelector('#lostField');
-    if (w) w.classList.toggle('hidden', st !== 'Won');
-    if (q) q.classList.toggle('hidden', !(st === 'Quotation sent' || st === 'Negotiation'));
-    if (lo) lo.classList.toggle('hidden', st !== 'Lost');
+    const tg = (id, show) => { const e = form.querySelector(id); if (e) e.classList.toggle('hidden', !show); };
+    tg('#wonFields', st === 'Won');
+    tg('#quoteField', st === 'Quotation sent' || st === 'Negotiation');
+    tg('#lostField', st === 'Lost');
   }
 
-  function formData(form) {
-    const o = {};
-    Array.prototype.forEach.call(form.elements, function (el) { if (el.name) o[el.name] = el.value.trim(); });
-    return o;
+  function fillTpl(text, l) {
+    const s = S.settings;
+    const map = { contact: l.contact || 'there', business: l.business || '', city: l.city || '', company: s.company || '', me: s.userName || '' };
+    return String(text).replace(/\{(\w+)\}/g, (m, k) => (k in map ? map[k] : m));
   }
-  function setBusy(form, on) {
-    form.querySelectorAll('button').forEach(function (b) { b.disabled = on; });
+  function waPicker(l) {
+    if (!waNumber(l.phone)) { toast('This lead has no phone number', true); return; }
+    const tpls = S.settings.waTemplates || [];
+    openModal(`<div class="m-head"><div><h2>WhatsApp ${esc(l.contact || l.business)}</h2><p>${esc(l.phone)}</p></div><button type="button" class="ibtn" data-act="close-modal">${I('x')}</button></div>
+      <div class="tpl-pick">${tpls.map((tp, i) => `<button type="button" data-act="wa-send" data-id="${esc(l.id)}" data-ti="${i}"><b>${esc(tp.name)}</b><span>${esc(fillTpl(tp.text, l))}</span></button>`).join('')}
+        <button type="button" data-act="wa-send" data-id="${esc(l.id)}" data-ti="-1"><b>Blank message</b><span>Open the chat without text</span></button></div>
+      <p class="hint" style="margin-top:12px">Edit templates in Settings › Business.</p>`);
   }
 
-  /* ---------------- events ---------------- */
-  document.addEventListener('click', function (e) {
-    const t = e.target.closest('[data-act],[data-filter],[data-step],[data-days],.pillar');
+  const formData = form => { const o = {}; Array.from(form.elements).forEach(el => { if (el.name) o[el.name] = el.value.trim(); }); return o; };
+  const setBusy = (form, on) => form.querySelectorAll('button').forEach(b => { b.disabled = on; });
+  function go(view) { if (currentView() === view) render(); else location.hash = view; }
+
+  /* ================= events ================= */
+  document.addEventListener('click', e => {
+    const k = e.target.closest('[data-key]');
+    if (k && k.closest('#keypad')) { pinKey(k.dataset.key); return; }
+
+    const tip = $('#mapTip');
+    if (tip && !tip.classList.contains('hidden') && !e.target.closest('#mapTip') && !e.target.closest('path[data-state]')) hideTip();
+    const path = e.target.closest('path[data-state]');
+    if (path) { showTip(path.dataset.state, e.clientX, e.clientY, true); return; }
+
+    const t = e.target.closest('[data-act],[data-filter],[data-step],[data-days],[data-period],[data-metric],[data-tab],[data-scroll],[data-set],[data-bg],[data-color],[data-move]');
     if (!t) return;
-    if (t.classList.contains('pillar')) {
-      S.filter = 'all'; S.stageFilter = t.getAttribute('data-stage'); S.search = '';
-      if (currentView() === 'leads') render(); else location.hash = 'leads';
+    const ds = t.dataset;
+
+    if (ds.scroll) {
+      e.preventDefault();
+      if (currentView() !== 'dashboard') { location.hash = 'dashboard'; return; }
+      const el = ds.scroll === 'top' ? document.body : document.getElementById(ds.scroll);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
-    if (t.dataset.filter) { S.filter = t.dataset.filter; S._focusSearch = false; render(); return; }
-    if (t.dataset.step) {
-      const inp = t.closest('form').querySelector('[name=' + t.dataset.for + ']');
-      inp.value = Math.max(0, num(inp.value) + Number(t.dataset.step));
+    if (ds.set) {
+      S.draft[ds.set] = ds.val;
+      if (ds.set === 'period') S.period = ds.val;
+      if (ds.set === 'mapMetric') S.mapMetric = ds.val;
+      previewDraft(); render(); return;
+    }
+    if (ds.period) { S.period = ds.period; render(); return; }
+    if (ds.metric) { S.mapMetric = ds.metric; render(); return; }
+    if (ds.tab) { S.setTab = ds.tab; render(); return; }
+    if (ds.bg) { S.draft.bg = ds.bg; previewDraft(); render(); return; }
+    if (ds.color) { S.draft[ds.color] = ds.val; previewDraft(); render(); return; }
+    if (ds.move) {
+      const arr = S.draft.cards;
+      const i = arr.findIndex(c => c.id === ds.move);
+      const col = (CARDS.find(x => x.id === ds.move) || {}).col;
+      const dir = Number(ds.dir);
+      let j = i + dir;
+      while (j >= 0 && j < arr.length && (CARDS.find(x => x.id === arr[j].id) || {}).col !== col) j += dir;
+      if (j >= 0 && j < arr.length) { [arr[i], arr[j]] = [arr[j], arr[i]]; render(); }
       return;
     }
-    if (t.dataset.days !== undefined && t.closest('.quick')) {
+    if (ds.filter) { S.filter = ds.filter; render(); return; }
+    if (ds.step) { const inp = t.closest('form').querySelector(`[name=${ds.for}]`); inp.value = Math.max(0, num(inp.value) + Number(ds.step)); return; }
+    if (ds.days !== undefined && t.closest('.quick')) {
       const box = t.closest('.quick');
-      const inp = box.closest('form').querySelector('[name=' + box.dataset.quick + ']');
-      inp.value = t.dataset.days ? addDays(today(), Number(t.dataset.days)) : '';
-      box.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b === t); });
+      box.closest('form').querySelector(`[name=${box.dataset.quick}]`).value = ds.days ? addDays(today(), Number(ds.days)) : '';
+      box.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === t));
       return;
     }
-    const act = t.dataset.act;
+
+    const act = ds.act;
+    if (!act) return;
+    if (t.tagName === 'A' && t.getAttribute('href') === '#') e.preventDefault();
     if (act === 'new-lead') leadForm(null);
-    else if (act === 'edit-lead') { const l = findLead(t.dataset.id); if (l) leadForm(l); }
-    else if (act === 'call-done') { const l = findLead(t.dataset.id); if (l) callDoneForm(l); }
+    else if (act === 'edit-lead') { const l = findLead(ds.id); if (l) leadForm(l); }
+    else if (act === 'call-done') { const l = findLead(ds.id); if (l) callDoneForm(l); }
+    else if (act === 'wa') { const l = findLead(ds.id); if (l) waPicker(l); }
+    else if (act === 'wa-send') {
+      const l = findLead(ds.id);
+      const tp = (S.settings.waTemplates || [])[Number(ds.ti)];
+      window.open('https://wa.me/' + waNumber(l.phone) + (tp ? '?text=' + encodeURIComponent(fillTpl(tp.text, l)) : ''), '_blank', 'noopener');
+      closeModal();
+    }
     else if (act === 'close-modal') closeModal();
     else if (act === 'sync') sync();
-    else if (act === 'logout') logout();
-    else if (act === 'clear-stage') { e.preventDefault(); S.stageFilter = ''; render(); }
+    else if (act === 'logout') { if (confirm('Log out from this device?')) logout(); }
+    else if (act === 'lock-now') lockNow();
+    else if (act === 'clear-stage') { S.stageFilter = ''; render(); }
+    else if (act === 'clear-state') { S.stateFilter = ''; render(); }
+    else if (act === 'clear-search') { S.search = ''; render(); }
+    else if (act === 'stage-leads') { S.filter = 'all'; S.stateFilter = ''; S.stageFilter = ds.stage; go('leads'); }
+    else if (act === 'state-leads') { hideTip(); S.filter = 'all'; S.stageFilter = ''; S.stateFilter = ds.state; go('leads'); }
+    else if (act === 'goto-filter') { S.filter = ds.f; S.stageFilter = ''; S.stateFilter = ''; go('leads'); }
     else if (act === 'delete-lead') {
-      const l = findLead(t.dataset.id);
-      if (l && confirm('"' + l.business + '" ko sheet se delete karna hai?')) {
-        write('deleteLead', { id: l.id }, 'Lead delete ho gaya').then(closeModal).catch(function () {});
+      const l = findLead(ds.id);
+      if (l && confirm(`Delete "${l.business}" from the sheet?`)) write('deleteLead', { id: l.id }, 'Lead deleted').then(closeModal).catch(() => {});
+    }
+    else if (act === 'plat-edit') { S.editPlat = (S.data.platforms || []).find(r => r.week === ds.week && r.platform === ds.platform); render(); }
+    else if (act === 'plat-new') { S.editPlat = null; render(); }
+    else if (act === 'plat-del') { const p = S.editPlat; if (p && confirm('Delete this entry?')) write('savePlatform', { week: p.week, platform: p.platform, _delete: true }, 'Entry deleted').then(() => { S.editPlat = null; render(); }).catch(() => {}); }
+    else if (act === 'daily-pick') { S.dailyDate = ds.date; render(); }
+    else if (act === 'daily-del') { const d = S.dailyDate || today(); if (confirm(`Delete the entry for ${fmtD(d)}?`)) write('saveDaily', { date: d, _delete: true }, 'Entry deleted').catch(() => {}); }
+    else if (act === 'tpl-add') { S.draft.waTemplates = (S.draft.waTemplates || []).concat([{ name: 'New template', text: 'Hi {contact}, ' }]); render(); }
+    else if (act === 'tpl-del') { S.draft.waTemplates.splice(Number(ds.ti), 1); render(); }
+    else if (act === 'clear-photos') { S.draft.logoUrl = ''; S.draft.avatarUrl = ''; render(); }
+    else if (act === 'set-cancel') { S.draft = null; applyLook(S.settings); S.period = S.settings.period; S.mapMetric = S.settings.mapMetric; render(); toast('Changes discarded'); }
+    else if (act === 'set-reset') {
+      if (confirm('Reset the look and dashboard to default? Names, photos and templates are kept.')) {
+        const d = S.draft;
+        S.draft = Object.assign(JSON.parse(JSON.stringify(DEFAULTS)), { company: d.company, userName: d.userName, logoUrl: d.logoUrl, avatarUrl: d.avatarUrl, waTemplates: d.waTemplates, revenueTarget: d.revenueTarget, bgUrl: d.bgUrl, autoLock: d.autoLock });
+        previewDraft(); render();
       }
     }
-    else if (act === 'plat-edit') {
-      S.editPlat = (S.data.platforms || []).find(function (r) { return r.week === t.dataset.week && r.platform === t.dataset.platform; });
-      render(); window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-    else if (act === 'plat-new') { S.editPlat = null; render(); }
-    else if (act === 'plat-del') {
-      const p = S.editPlat;
-      if (p && confirm('Ye entry delete karni hai?')) write('savePlatform', { week: p.week, platform: p.platform, _delete: true }, 'Entry delete ho gayi').then(function () { S.editPlat = null; render(); }).catch(function () {});
-    }
-    else if (act === 'daily-pick') { S.dailyDate = t.dataset.date; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
-    else if (act === 'daily-del') {
-      const d = S.dailyDate || today();
-      if (confirm(fmtD(d) + ' ki entry delete karni hai?')) write('saveDaily', { date: d, _delete: true }, 'Entry delete ho gayi').catch(function () {});
-    }
+    else if (act === 'set-save') saveSettings();
   });
 
-  document.addEventListener('change', function (e) {
-    if (e.target.name === 'stage' && e.target.closest('#callForm')) toggleStageFields(e.target.closest('form'));
-    if (e.target.id === 'dailyDate') { S.dailyDate = e.target.value; render(); }
+  function saveSettings() {
+    const d = mergeSettings(S.draft);
+    if (!Array.isArray(d.quickDays)) d.quickDays = String(d.quickDays).split(',').map(x => parseInt(x, 10)).filter(x => x > 0 && x < 366).slice(0, 8);
+    if (!d.quickDays.length) d.quickDays = DEFAULTS.quickDays;
+    d.revenueTarget = num(d.revenueTarget);
+    d.autoLock = num(d.autoLock);
+    const dial = $('#dialTarget');
+    const newDial = dial ? num(dial.value) : null;
+    const rem = $('#rememberDev');
+    if (rem && S.pin) { if (rem.checked) { store.set('pin', S.pin); sess.del('pin'); } else { store.del('pin'); sess.set('pin', S.pin); } }
+    S.settings = d;
+    S.draft = null;
+    applyLook(d);
+    write('saveSettings', { settings: d }, 'Settings saved').then(() => {
+      if (newDial !== null && newDial !== num(S.data.lists.dialTarget)) return write('saveLists', Object.assign({}, S.data.lists, { dialTarget: newDial }), null);
+    }).catch(() => {});
+  }
+
+  document.addEventListener('pointermove', e => {
+    const path = e.target.closest && e.target.closest('path[data-state]');
+    const tip = $('#mapTip');
+    if (path && e.pointerType === 'mouse') showTip(path.dataset.state, e.clientX, e.clientY, false);
+    else if (tip && !tip.dataset.pinned && !tip.classList.contains('hidden') && !(e.target.closest && e.target.closest('#mapTip'))) hideTip();
   });
 
-  document.addEventListener('input', function (e) {
-    if (e.target.id === 'leadSearch') {
-      S.search = e.target.value; S._focusSearch = true;
+  document.addEventListener('input', e => {
+    const t = e.target;
+    if (t.id === 'globalSearch') {
+      S.search = t.value;
       clearTimeout(S._st);
-      S._st = setTimeout(render, 180);
+      S._st = setTimeout(() => {
+        if (currentView() !== 'leads' && S.search) { S.filter = 'all'; location.hash = 'leads'; } else render();
+        setTimeout(() => { const g = $('#globalSearch'); g.focus(); g.setSelectionRange(g.value.length, g.value.length); }, 0);
+      }, 250);
+      return;
+    }
+    if (t.dataset.range) {
+      S.draft[t.dataset.range] = num(t.value);
+      const o = document.getElementById('out-' + t.dataset.range);
+      if (o) o.textContent = t.value + t.dataset.unit;
+      previewDraft();
+      return;
+    }
+    if (t.dataset.text) { S.draft[t.dataset.text] = t.value; return; }
+    if (t.dataset.tpl !== undefined) { S.draft.waTemplates[Number(t.dataset.tpl)][t.dataset.k] = t.value; return; }
+    if (t.dataset.colorpick) { S.draft[t.dataset.colorpick] = t.value; previewDraft(); }
+  });
+
+  document.addEventListener('change', e => {
+    const t = e.target;
+    if (t.name === 'stage' && t.closest('#callForm')) toggleStageFields(t.closest('form'));
+    if (t.id === 'dailyDate') { S.dailyDate = t.value; render(); }
+    if (t.dataset.card) { const c = S.draft.cards.find(x => x.id === t.dataset.card); if (c) c.on = t.checked; }
+    if (t.dataset.select) S.draft[t.dataset.select] = num(t.value);
+    if (t.dataset.upload && t.files && t.files[0]) {
+      const kind = t.dataset.upload;
+      progress(true);
+      toast('Uploading photo...');
+      compressImage(t.files[0], kind === 'bg' ? 1920 : 400)
+        .then(dataUrl => api('uploadImage', { dataUrl, kind }))
+        .then(res => {
+          if (kind === 'bg') { S.draft.bgUrl = res.url; S.draft.bg = 'custom'; }
+          if (kind === 'logo') S.draft.logoUrl = res.url;
+          if (kind === 'avatar') S.draft.avatarUrl = res.url;
+          previewDraft(); render(); toast('Photo uploaded. Press Save to keep it.');
+        }).catch(err => toast('Upload failed: ' + err.message, true)).finally(() => progress(false));
     }
   });
 
-  document.addEventListener('submit', function (e) {
+  document.addEventListener('submit', e => {
     const form = e.target;
     e.preventDefault();
-    if (form.id === 'loginForm') return doLogin($('#apiUrl').value.trim(), $('#pinInput').value.trim());
-
+    if (form.id === 'serverForm') {
+      const url = $('#apiUrl').value.trim();
+      if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) { $('#lockErr').textContent = 'The URL should start with https://script.google.com/'; return; }
+      store.set('api', url); S.api = url; showLock(); $('#lockSub').textContent = 'Saved. Now enter your PIN';
+      return;
+    }
     if (form.id === 'leadForm') {
       const d = formData(form);
       if (form.dataset.id) d.id = form.dataset.id;
       if (d.stage === 'Won' && !d.orderDate) d.orderDate = today();
       setBusy(form, true);
-      write('saveLead', d, form.dataset.id ? 'Lead update ho gaya' : 'Naya lead sheet me add ho gaya')
-        .then(closeModal).catch(function () { setBusy(form, false); });
+      write('saveLead', d, form.dataset.id ? 'Lead updated' : 'Lead added to your sheet').then(closeModal).catch(() => setBusy(form, false));
     }
-
     if (form.id === 'callForm') {
       const l = findLead(form.dataset.id);
       const d = formData(form);
-      const stamp = fmtD(today());
-      const patch = {
-        id: l.id, business: l.business,
-        callStatus: d.callStatus, interest: d.interest, stage: d.stage,
-        lastCall: today(), nextFollowUp: d.nextFollowUp,
-        calls: num(l.calls) + 1
-      };
-      if (d.note) patch.notes = stamp + ': ' + d.note + (l.notes ? ' | ' + l.notes : '');
+      const patch = { id: l.id, business: l.business, callStatus: d.callStatus, interest: d.interest, stage: d.stage, lastCall: today(), nextFollowUp: d.nextFollowUp, calls: num(l.calls) + 1 };
+      if (d.note) patch.notes = fmtD(today()) + ': ' + d.note + (l.notes ? ' | ' + l.notes : '');
       if (d.stage === 'Won') { patch.orderValue = d.orderValue; patch.orderDate = d.orderDate || today(); patch.nextFollowUp = ''; }
       if (d.stage === 'Quotation sent' || d.stage === 'Negotiation') patch.quote = d.quote;
       if (d.stage === 'Lost') { patch.lostReason = d.lostReason; patch.nextFollowUp = ''; }
       setBusy(form, true);
-      write('saveLead', patch, 'Call save ho gayi').then(closeModal).catch(function () { setBusy(form, false); });
+      write('saveLead', patch, 'Call saved').then(closeModal).catch(() => setBusy(form, false));
     }
-
     if (form.id === 'platForm') {
       const d = formData(form);
       setBusy(form, true);
-      write('savePlatform', d, 'Platform entry save ho gayi').then(function () {
-        S.editPlat = (S.data.platforms || []).find(function (r) { return r.week === d.week && r.platform === d.platform; }) || null;
-        render();
-      }).catch(function () { setBusy(form, false); });
+      write('savePlatform', d, 'Weekly entry saved').then(() => { S.editPlat = (S.data.platforms || []).find(r => r.week === d.week && r.platform === d.platform) || null; render(); }).catch(() => setBusy(form, false));
     }
-
     if (form.id === 'dailyForm') {
       const d = formData(form);
       setBusy(form, true);
-      write('saveDaily', d, 'Daily log save ho gaya').then(function () { S.dailyDate = d.date; render(); }).catch(function () { setBusy(form, false); });
+      write('saveDaily', d, 'Daily log saved').then(() => { S.dailyDate = d.date; render(); }).catch(() => setBusy(form, false));
     }
-
     if (form.id === 'listsForm') {
       const d = formData(form);
-      const out = { dialTarget: num(d.dialTarget) };
-      LIST_KEYS.forEach(function (k) { out[k[0]] = d[k[0]].split('\n').map(function (x) { return x.trim(); }).filter(Boolean); });
-      if (!out.stages.length || !out.sources.length) { toast('Stages aur sources khaali nahi ho sakte', true); return; }
+      const out = { dialTarget: num(S.data.lists.dialTarget) };
+      LIST_KEYS.forEach(k => { out[k[0]] = d[k[0]].split('\n').map(x => x.trim()).filter(Boolean); });
+      if (!out.stages.length || !out.sources.length) { toast('Stages and sources cannot be empty', true); return; }
       setBusy(form, true);
-      write('saveLists', out, 'Options save ho gaye').catch(function () { setBusy(form, false); });
+      write('saveLists', out, 'Lists saved').catch(() => setBusy(form, false));
+    }
+    if (form.id === 'pinForm') {
+      const d = formData(form);
+      if (!/^\d{4,8}$/.test(d.p1)) { toast('PIN must be 4 to 8 digits', true); return; }
+      if (d.p1 !== d.p2) { toast('The two PINs do not match', true); return; }
+      setBusy(form, true);
+      api('changePin', { newPin: d.p1 }).then(() => {
+        S.pin = d.p1;
+        if (store.get('pin', '')) store.set('pin', d.p1); else sess.set('pin', d.p1);
+        form.reset();
+        toast('PIN updated');
+      }).catch(err => toast('PIN not changed: ' + err.message, true)).finally(() => setBusy(form, false));
     }
   });
 
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeModal(); });
-
-  function doLogin(url, pin) {
-    const err = $('#loginErr');
-    err.textContent = '';
-    if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) {
-      err.textContent = 'URL script.google.com se shuru hona chahiye (Deploy > Web app wala URL).';
+  document.addEventListener('keydown', e => {
+    if (!$('#lock').classList.contains('hidden') && !(e.target.closest && e.target.closest('input'))) {
+      if (/^\d$/.test(e.key)) pinKey(e.key);
+      else if (e.key === 'Backspace') pinKey('back');
+      else if (e.key === 'Enter') pinKey('ok');
       return;
     }
-    S.api = url; S.pin = pin;
-    const btn = $('#loginForm button[type=submit]');
-    btn.disabled = true; btn.textContent = 'Connect ho raha hai...';
-    progress(true);
-    api('bootstrap').then(function (res) {
-      store.set('api', url); store.set('pin', pin);
-      applyData(res);
-      showApp();
-      if (!location.hash) location.hash = 'dashboard';
-      render();
-    }).catch(function (e) {
-      S.api = ''; S.pin = '';
-      err.textContent = 'Connect nahi hua: ' + e.message;
-    }).finally(function () {
-      btn.disabled = false; btn.innerHTML = 'Connect karo ' + I('arrow');
-      progress(false);
-    });
-  }
-
-  $('#demoBtn').addEventListener('click', function () {
-    S.api = 'demo'; S.pin = '';
-    store.set('api', 'demo');
-    showApp();
-    sync();
+    if (e.key === 'Escape') { closeModal(); hideTip(); }
   });
-  $('#syncBtn').addEventListener('click', function () { sync(); });
 
-  window.addEventListener('hashchange', function () {
-    if (currentView() !== 'leads') S.stageFilter = '';
-    S._focusSearch = false;
-    if (S.data) render();
+  window.addEventListener('hashchange', () => {
+    const v = currentView();
+    if (v !== 'leads') { S.stageFilter = ''; S.stateFilter = ''; }
+    if (v !== 'settings' && S.draft) { S.draft = null; applyLook(S.settings); S.period = S.settings.period; S.mapMetric = S.settings.mapMetric; }
+    render();
     window.scrollTo(0, 0);
   });
-  document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && S.api && Date.now() - S.lastSync > 60000) sync(true);
+  let lastMobile = isMobile();
+  window.addEventListener('resize', () => { const m = isMobile(); if (m !== lastMobile) { lastMobile = m; render(); } });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    const mins = num(S.settings.autoLock);
+    if (!S.locked && mins > 0 && !isDemo() && Date.now() - S.lastActive > mins * 60000) { lockNow(); return; }
+    if (!S.locked && Date.now() - S.lastSync > 60000) sync(true);
   });
 
-  /* ---------------- start ---------------- */
-  paintIcons(document);
-  if (!S.api) {
-    showLogin();
-  } else {
-    showApp();
-    if (!isDemo()) { const c = store.get('cache', null); if (c) { S.data = c; render(); } }
-    else render();
-    sync(!!S.data);
-  }
+  $('#demoBtn').addEventListener('click', () => {
+    sess.set('demo', true);
+    S.api = 'demo';
+    S.pin = 'demo';
+    S.data = null;
+    unlock();
+  });
+  $('#serverBtn').addEventListener('click', () => $('#serverForm').classList.toggle('hidden'));
 
-  if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    navigator.serviceWorker.register('sw.js').catch(function () {});
-  }
+  /* ================= start ================= */
+  buildKeypad();
+  applyLook(S.settings);
+  paintIcons(document);
+  if (isDemo()) { S.pin = 'demo'; unlock(); }
+  else if (S.api && S.pin) {
+    const c = store.get('cache', null);
+    if (c) S.data = c;
+    unlock();
+  } else showLock();
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
