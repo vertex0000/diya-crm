@@ -9,6 +9,7 @@
  * 3. Pehli baar PIN 1234 hai. Website ke Settings > Security se apna PIN set karo.
  *    (Naya PIN Apps Script ki secure storage me save hota hai, is code me nahi.)
  * 4. Code badalne ke baad: Deploy > Manage deployments > Edit > Version: New version > Deploy.
+ * 5. (Optional, speed ke liye) Upar function list me "installKeepWarm" chuno > Run, ek baar.
  */
 
 const DEFAULT_PIN = '1234'; // sirf pehli baar ke liye
@@ -68,18 +69,26 @@ function doPost(e) {
     }
     if (writeActions.indexOf(action) > -1) {
       lock.waitLock(20000);
-      let extra = {};
-      if (action === 'saveLead') extra.savedId = saveLead_(data);
+      const out = { ok: true };
+      if (action === 'saveLead') out.savedId = saveLead_(data);
       else if (action === 'deleteLead') deleteLead_(data.id);
       else if (action === 'savePlatform') savePlatform_(data);
       else if (action === 'saveDaily') saveDaily_(data);
       else if (action === 'saveLists') saveLists_(data);
       else if (action === 'saveSettings') saveSettings_(data);
       SpreadsheetApp.flush();
+      clearBootCache_();
       lock.releaseLock();
-      return json_(Object.assign({ ok: true }, extra, bootstrap_()));
+      // Light reply: sirf badla hua data (fast). Baaki actions pe poora data.
+      if (req.light) {
+        if (action === 'saveLead') out.lead = readLeadById_(out.savedId);
+        if (action === 'saveSettings') out.settings = readSettings_(SpreadsheetApp.getActiveSpreadsheet());
+        out.serverToday = fmtDate_(new Date());
+        return json_(out);
+      }
+      return json_(Object.assign(out, bootstrap_()));
     }
-    if (action === 'bootstrap') return json_(Object.assign({ ok: true }, bootstrap_()));
+    if (action === 'bootstrap') return ContentService.createTextOutput('{"ok":true,' + cachedBootJson_().slice(1)).setMimeType(ContentService.MimeType.JSON);
     return json_({ ok: false, error: 'Unknown action: ' + action });
   } catch (err) {
     try { lock.releaseLock(); } catch (e2) { /* ignore */ }
@@ -116,6 +125,51 @@ function checkPin_(pin) {
   return 'Wrong PIN. ' + left + (left === 1 ? ' try' : ' tries') + ' left.';
 }
 
+/* ---------------- cache (fast reads) ---------------- */
+
+const CACHE_SECS = 30;
+
+function cachedBootJson_() {
+  const cache = CacheService.getScriptCache();
+  const meta = cache.get('boot_n');
+  if (meta) {
+    const keys = [];
+    for (let i = 0; i < Number(meta); i++) keys.push('boot_' + i);
+    const parts = cache.getAll(keys);
+    if (keys.every(function (k) { return parts[k] !== undefined && parts[k] !== null; })) {
+      return keys.map(function (k) { return parts[k]; }).join('');
+    }
+  }
+  const txt = JSON.stringify(bootstrap_());
+  try {
+    const size = 90000; // CacheService ki ek key me ~100KB tak
+    const map = {};
+    let n = 0;
+    for (let i = 0; i < txt.length; i += size) { map['boot_' + n] = txt.slice(i, i + size); n++; }
+    if (n <= 50) { map.boot_n = String(n); cache.putAll(map, CACHE_SECS); }
+  } catch (e) { /* cache optional */ }
+  return txt;
+}
+
+function clearBootCache_() {
+  try { CacheService.getScriptCache().remove('boot_n'); } catch (e) { /* ignore */ }
+}
+
+// Time trigger isse har 10 minute chalata hai taaki script "warm" rahe
+function keepWarm() {
+  SpreadsheetApp.getActiveSpreadsheet().getName();
+  clearBootCache_();
+  cachedBootJson_();
+}
+
+// Editor me ek baar Run karo
+function installKeepWarm() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'keepWarm') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('keepWarm').timeBased().everyMinutes(10).create();
+}
+
 /* ---------------- read ---------------- */
 
 function bootstrap_() {
@@ -144,6 +198,19 @@ function readLeads_(ss) {
     out.push(o);
   });
   return out;
+}
+
+function readLeadById_(id) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Leads');
+  const last = lastDataRow_(sh, 2);
+  if (last < 2) return null;
+  const ids = sh.getRange(2, 23, last - 1, 1).getValues().map(function (r) { return String(r[0]); });
+  const idx = ids.indexOf(String(id));
+  if (idx === -1) return null;
+  const row = sh.getRange(idx + 2, 1, 1, LEAD_COLS.length).getValues()[0];
+  const o = { _row: idx + 2 };
+  LEAD_COLS.forEach(function (k, c) { o[k] = outVal_(row[c], k === 'updatedAt'); });
+  return o;
 }
 
 function readTable_(sh, cols, keyCols) {
@@ -189,6 +256,8 @@ function saveLead_(d) {
 
   let rowNum = -1;
   let current = null;
+  if (d._create && d.id && ids.indexOf(String(d.id)) > -1) d.id = ''; // ID pehle se hai: naya do
+  delete d._create;
   if (d.id) {
     const idx = ids.indexOf(String(d.id));
     if (idx > -1) {

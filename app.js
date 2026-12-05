@@ -1,4 +1,4 @@
-/* Diya CRM v2: website <-> Apps Script <-> Google Sheet */
+/* Diya CRM v3: website <-> Apps Script <-> Google Sheet */
 (() => {
   'use strict';
 
@@ -25,6 +25,7 @@
     arrowR: '<path d="M5 12h14M13 6l6 6-6 6"/>',
     map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
     layers: '<path d="M12 3 2 8l10 5 10-5z"/><path d="M2 13l10 5 10-5"/>',
+    kanban: '<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/>',
     rupee: '<path d="M7 4h11M7 9h11M7 4c6 0 7.5 2.5 7.5 5S12 14 7 14l8 7"/>',
     target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
     trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
@@ -40,7 +41,11 @@
     logout: '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H3"/>',
     ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
     back: '<path d="M21 6H9l-6 6 6 6h12z"/><path d="m16 10-4 4M12 10l4 4"/>',
-    fire: '<path d="M12 21c4 0 7-2.6 7-6.5 0-3.5-2.5-5.5-3.5-8.5-1.5 2-2.5 3-4 3 0-2.5-1-5-3.5-6C8.5 6.5 5 9 5 14.5 5 18.4 8 21 12 21z"/>'
+    fire: '<path d="M12 21c4 0 7-2.6 7-6.5 0-3.5-2.5-5.5-3.5-8.5-1.5 2-2.5 3-4 3 0-2.5-1-5-3.5-6C8.5 6.5 5 9 5 14.5 5 18.4 8 21 12 21z"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',
+    more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+    pin: '<path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>'
   };
   const ico = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${P[n] || ''}</svg>`;
   const I = n => `<i data-i="${n}">${ico(n)}</i>`;
@@ -54,6 +59,12 @@
   });
   const store = mk(() => localStorage);
   const sess = mk(() => sessionStorage);
+  const loaded = {};
+  const loadScript = src => loaded[src] || (loaded[src] = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.async = true; s.onload = res; s.onerror = () => { delete loaded[src]; rej(new Error('Could not load ' + src)); };
+    document.head.appendChild(s);
+  }));
 
   /* ================= settings ================= */
   const CARDS = [
@@ -106,8 +117,10 @@
     pin: store.get('pin', '') || sess.get('pin', ''),
     data: null,
     settings: mergeSettings(store.get('settings', {})),
+    queue: store.get('queue', []),
+    flushing: false, offline: false,
     draft: null, period: null, mapMetric: null,
-    filter: 'all', search: '', stageFilter: '', stateFilter: '',
+    filter: 'all', search: '', stageFilter: '', stateFilter: '', selState: '',
     setTab: 'appearance',
     lastSync: 0, lastActive: Date.now(), busy: false, locked: true,
     pinEntry: ''
@@ -139,6 +152,7 @@
   const today = () => (S.data && S.data.serverToday) || localISO(new Date());
   const addDays = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return localISO(d); };
   const monday = s => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return localISO(d); };
+  const nowStamp = () => { const d = new Date(); return localISO(d) + 'T' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
   const cls = s => String(s || '').replace(/\s+/g, '');
   const COLORS = ['#2563EB', '#EF4444', '#A855F7', '#F59E0B', '#22C55E', '#06B6D4', '#EC4899', '#64748B'];
   const hashColor = s => { let h = 0; String(s).split('').forEach(c => { h = (h * 31 + c.charCodeAt(0)) | 0; }); return COLORS[Math.abs(h) % COLORS.length]; };
@@ -189,11 +203,13 @@
     st.setProperty('--bg-blur', s.bgBlur + 'px');
     st.setProperty('--bg-dim', (num(s.bgDim) / 100).toFixed(2));
     const bg = $('#bg');
+    let preset = s.bg === 'custom' ? 'aurora' : s.bg;
+    if (s.theme === 'dark' && preset !== 'midnight' && preset !== 'plain' && s.bg !== 'custom') preset = 'midnight';
     if (s.bg === 'custom' && s.bgUrl) {
       bg.className = 'bg-custom';
       bg.style.backgroundImage = `url("${String(s.bgUrl).replace(/"/g, '')}")`;
     } else {
-      bg.className = 'bg-' + (s.bg === 'custom' ? 'aurora' : s.bg);
+      bg.className = 'bg-' + preset;
       bg.style.backgroundImage = '';
     }
     const meta = document.querySelector('meta[name=theme-color]');
@@ -202,38 +218,48 @@
   }
 
   /* ================= API ================= */
-  function api(action, data, pinOverride) {
+  function api(action, data, opt) {
+    opt = opt || {};
     if (isDemo()) return window.DemoAPI(action, data);
     if (!S.api) return Promise.reject(new Error('Server URL is not set. Tap "Server setup".'));
     return fetch(S.api, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ pin: pinOverride || S.pin, action, data: data || {} })
-    }).then(r => { if (!r.ok) throw new Error('Server error ' + r.status); return r.json(); })
+      body: JSON.stringify({ pin: opt.pin || S.pin, action, data: data || {}, light: !!opt.light })
+    }).then(r => { if (!r.ok) throw new Error('Server error ' + r.status); return r.json(); }, () => { const e = new Error('No internet'); e.net = true; throw e; })
       .then(res => {
         if (!res.ok) { const e = new Error(res.error || 'Something went wrong'); e.auth = !!res.auth; throw e; }
         return res;
       });
   }
+  function cacheData() { if (!isDemo() && S.data) store.set('cache', S.data); }
   function applyData(res) {
     S.data = res;
     S.lastSync = Date.now();
-    if (res.settings && !S.draft) { S.settings = mergeSettings(res.settings); applyLook(S.settings); }
-    if (!isDemo()) store.set('cache', res);
+    if (res.settings && !S.draft) S.settings = mergeSettings(res.settings);
+    S.queue.forEach(applyLocal); // pending changes ko naye data pe dobara lagao
+    applyLook(S.draft ? mergeSettings(S.draft) : S.settings);
+    cacheData();
   }
   function sync(silent) {
     if (S.busy || S.locked) return Promise.resolve();
+    if (S.queue.length) { processQueue(); return Promise.resolve(); }
     S.busy = true;
     document.querySelectorAll('[data-act=sync]').forEach(b => b.classList.add('spin'));
     if (!silent) progress(true);
-    return api('bootstrap').then(res => { applyData(res); render(); })
-      .catch(e => { if (e.auth) { forgetPin(); showLock(e.message); } else toast('Sync failed: ' + e.message, true); })
+    return api('bootstrap').then(res => { S.offline = false; applyData(res); render(); })
+      .catch(e => {
+        if (e.auth) { forgetPin(); showLock(e.message); }
+        else if (e.net) { S.offline = true; renderStatus(); if (!silent) toast('You are offline. Showing saved data.', true); }
+        else toast('Sync failed: ' + e.message, true);
+      })
       .finally(() => {
         S.busy = false;
         document.querySelectorAll('[data-act=sync]').forEach(b => b.classList.remove('spin'));
         progress(false);
       });
   }
+  // Blocking save (platforms, daily, lists)
   function write(action, data, okMsg) {
     progress(true);
     return api(action, data).then(res => {
@@ -241,8 +267,83 @@
       render();
       if (okMsg) toast(okMsg);
       return res;
-    }).catch(e => { toast('Not saved: ' + e.message, true); throw e; })
+    }).catch(e => { toast(e.net ? 'No internet. Try again when online.' : 'Not saved: ' + e.message, true); throw e; })
       .finally(() => progress(false));
+  }
+
+  /* ================= instant saves + offline queue ================= */
+  function applyLocal(op) {
+    if (!S.data) return;
+    const L = S.data.leads || (S.data.leads = []);
+    if (op.action === 'saveLead') {
+      const d = op.data;
+      let l = L.find(x => String(x.id) === String(d.id));
+      if (!l) { l = { id: d.id, date: d.date || today() }; L.push(l); }
+      Object.keys(d).forEach(k => { if (k !== '_create' && k !== '_row' && k !== 'fuStatus') l[k] = d[k]; });
+      l.updatedAt = op.at || nowStamp();
+    } else if (op.action === 'deleteLead') {
+      S.data.leads = L.filter(x => String(x.id) !== String(op.data.id));
+    } else if (op.action === 'saveSettings') {
+      if (!S.draft) S.settings = mergeSettings(op.data.settings);
+    }
+  }
+  function enqueue(action, data, okMsg) {
+    const op = { action, data, at: nowStamp(), msg: okMsg };
+    S.queue.push(op);
+    store.set('queue', S.queue);
+    applyLocal(op);
+    cacheData();
+    render();
+    if (okMsg) toast(okMsg);
+    processQueue();
+  }
+  function nextLeadId() {
+    const max = (S.data.leads || []).reduce((a, l) => { const m = /^L(\d+)$/.exec(l.id || ''); return m ? Math.max(a, +m[1]) : a; }, 0);
+    return 'L' + String(max + 1).padStart(4, '0');
+  }
+  function processQueue() {
+    if (S.flushing || !S.queue.length || S.locked) { renderStatus(); return; }
+    S.flushing = true;
+    renderStatus();
+    const op = S.queue[0];
+    api(op.action, op.data, { light: true }).then(res => {
+      S.offline = false;
+      S.queue.shift();
+      store.set('queue', S.queue);
+      if (res.leads) { applyData(res); }
+      else {
+        if (res.serverToday) S.data.serverToday = res.serverToday;
+        if (op.action === 'saveLead' && res.lead) {
+          const oldId = op.data.id;
+          if (res.savedId && res.savedId !== oldId) S.queue.forEach(q => { if (q.data && q.data.id === oldId) q.data.id = res.savedId; });
+          const L = S.data.leads;
+          const i = L.findIndex(x => String(x.id) === String(oldId));
+          if (i > -1) L[i] = res.lead; else L.push(res.lead);
+          S.queue.forEach(q => { if (q.action === 'saveLead' && q.data.id === res.lead.id) applyLocal(q); });
+        }
+        if (op.action === 'saveSettings' && res.settings && !S.draft) S.settings = mergeSettings(res.settings);
+        S.lastSync = Date.now();
+        cacheData();
+      }
+      S.flushing = false;
+      if (!S.queue.length) render(); else renderStatus();
+      processQueue();
+    }).catch(e => {
+      S.flushing = false;
+      if (e.auth) { forgetPin(); showLock(e.message); return; }
+      if (e.net) { S.offline = true; renderStatus(); setTimeout(processQueue, 15000); return; }
+      S.queue.shift(); // server ne mana kiya: is change ko chhodo aur sheet se dobara lo
+      store.set('queue', S.queue);
+      toast('Not saved: ' + e.message, true);
+      if (!S.queue.length) sync(true); else processQueue();
+    });
+  }
+  window.addEventListener('online', () => { S.offline = false; processQueue(); });
+  function renderStatus() {
+    const n = S.queue.length;
+    const html = n ? (S.offline ? `<span class="save-chip off"><span class="dotc"></span>Offline · ${n} waiting</span>` : `<span class="save-chip saving"><span class="dotc"></span>Saving ${n > 1 ? n + '...' : '...'}</span>`)
+      : `<span class="save-chip ok"><span class="dotc"></span>${isDemo() ? 'Demo' : 'Saved'}</span>`;
+    document.querySelectorAll('.status-slot').forEach(el => { el.innerHTML = html; });
   }
 
   /* ================= PIN / lock ================= */
@@ -293,13 +394,13 @@
   function submitPin() {
     const entry = S.pinEntry;
     if (entry.length < 4) return shake('PIN must be at least 4 digits');
-    if (S.pin) { // app was open and only locked: check on this device
+    if (S.pin) {
       if (entry === String(S.pin)) return unlock();
       return shake('Wrong PIN');
     }
     progress(true);
     $('#lockErr').textContent = 'Checking...';
-    api('bootstrap', {}, entry).then(res => {
+    api('bootstrap', {}, { pin: entry }).then(res => {
       S.pin = entry;
       if ($('#remember').checked) store.set('pin', entry); else sess.set('pin', entry);
       applyData(res);
@@ -314,13 +415,15 @@
     $('#demoBar').classList.toggle('hidden', !isDemo());
     if (!location.hash) history.replaceState(null, '', '#dashboard');
     render();
-    if (!S.data || Date.now() - S.lastSync > 30000) sync(!!S.data);
+    if (S.queue.length) processQueue();
+    else if (!S.data || Date.now() - S.lastSync > 30000) sync(!!S.data);
   }
   function lockNow() { if (!S.locked) showLock(); }
   function logout() {
     forgetPin();
     sess.del('demo');
     S.data = null;
+    S.queue = []; store.del('queue');
     S.api = CFG.apiUrl || store.get('api', '');
     store.del('cache');
     showLock();
@@ -352,6 +455,7 @@
   }
   const inR = (d, r) => !!d && r && d >= r[0] && d <= r[1];
   const change = (c, p) => (p ? (c - p) / p : (c ? 1 : 0));
+  const leadValue = l => (l.stage === 'Won' ? num(l.orderValue) : num(l.quote));
 
   function compute() {
     const L = leads();
@@ -366,12 +470,9 @@
     const prev = R.prev ? pick(R.prev) : null;
     const t = today();
     const days = Array.from({ length: 30 }, (_, i) => addDays(t, i - 29));
-    const sparkLeads = days.map(d => L.filter(l => l.date === d).length);
-    const sparkOrders = days.map(d => L.filter(l => won(l) && l.orderDate === d).length);
     const pl = cur.leads;
     const called = pl.filter(l => l.callStatus && l.callStatus !== 'Not called').length;
     const connected = pl.filter(l => l.interest).length;
-    const openQuotes = L.filter(l => l.stage === 'Quotation sent' || l.stage === 'Negotiation').reduce((a, l) => a + num(l.quote), 0);
     const st = {};
     const add = (name, k, v) => {
       if (!name) return;
@@ -387,10 +488,13 @@
     const sources = {};
     pl.forEach(l => { const k = l.source || 'Other'; sources[k] = (sources[k] || 0) + 1; });
     return {
-      R, cur, prev, sparkLeads, sparkOrders,
+      R, cur, prev,
+      sparkLeads: days.map(d => L.filter(l => l.date === d).length),
+      sparkOrders: days.map(d => L.filter(l => won(l) && l.orderDate === d).length),
       connectRate: called ? connected / called : 0, called, connected,
       conversion: pl.length ? pl.filter(won).length / pl.length : 0,
-      openQuotes, states: st,
+      openQuotes: L.filter(l => l.stage === 'Quotation sent' || l.stage === 'Negotiation').reduce((a, l) => a + num(l.quote), 0),
+      states: st,
       sources: Object.entries(sources).sort((a, b) => b[1] - a[1]),
       overdue: L.filter(l => fuOf(l) === 'Overdue'),
       dueToday: L.filter(l => fuOf(l) === 'Today')
@@ -399,13 +503,16 @@
 
   /* ================= shell ================= */
   const NAV = [
-    ['dashboard', 'Dashboard', 'grid'],
+    ['dashboard', 'Overview', 'grid'],
     ['leads', 'Leads', 'users'],
     ['followups', 'Follow-ups', 'bell'],
+    ['pipeline', 'Pipeline', 'kanban'],
+    ['states', 'Sales by state', 'map'],
     ['platforms', 'Platforms', 'megaphone'],
     ['daily', 'Daily Log', 'calendar'],
     ['settings', 'Settings', 'gear']
   ];
+  const MOB_NAV = ['dashboard', 'leads', 'followups', 'pipeline'];
   const currentView = () => { const h = location.hash.replace('#', ''); return NAV.some(n => n[0] === h) ? h : 'dashboard'; };
   const dueCount = () => leads().filter(l => ['Overdue', 'Today'].includes(fuOf(l))).length;
   function avatarHTML(extra) {
@@ -417,31 +524,33 @@
     const s = S.settings;
     return `<span class="brand-mark">${s.logoUrl ? `<img src="${esc(s.logoUrl)}" alt="">` : esc(initials(s.company).slice(0, 1) || 'D')}</span>`;
   }
+  const themeBtn = cls2 => `<button class="${cls2 || 'ibtn'}" data-act="theme" data-tip="${S.settings.theme === 'dark' ? 'Light mode' : 'Dark mode'}" aria-label="Toggle dark mode">${I(S.settings.theme === 'dark' ? 'sun' : 'moon')}</button>`;
   function renderShell() {
     const v = currentView();
     const due = dueCount();
     const s = S.settings;
-    const recent = leads().slice().sort((a, b) => String(b.updatedAt || b.date).localeCompare(String(a.updatedAt || a.date))).slice(0, 4);
-    const navLink = n => `<a href="#${n[0]}" class="${v === n[0] ? 'on' : ''}">${I(n[2])}<span>${n[1]}</span>${n[0] === 'followups' && due ? `<span class="badge">${due}</span>` : ''}</a>`;
-    $('#side').innerHTML = `
-      <a class="brand" href="#dashboard">${logoHTML()}<span class="bt">${esc(s.company)}<small>Sales CRM</small></span></a>
-      <div class="side-sec nav"><div class="cap">Main</div>
-        ${navLink(NAV[0])}
-        ${v === 'dashboard' ? `<div class="sub"><a href="#dashboard" data-scroll="top">Overview</a><a href="#dashboard" data-scroll="card-followups">Follow-ups</a><a href="#dashboard" data-scroll="card-map">Sales by state</a><a href="#dashboard" data-scroll="card-pipeline">Pipeline</a></div>` : ''}
-        ${NAV.slice(1, 5).map(navLink).join('')}
-      </div>
-      <div class="side-sec nav"><div class="cap">System</div>${navLink(NAV[5])}</div>
-      ${recent.length ? `<div class="side-sec recent"><div class="cap">Recent leads</div>${recent.map(l => `<a href="#" data-act="edit-lead" data-id="${esc(l.id)}"><span class="av" style="background:${hashColor(l.business)}">${esc(initials(l.business))}</span><span>${esc(l.business)}</span></a>`).join('')}</div>` : ''}
-      <div class="side-foot">Synced ${S.lastSync ? new Date(S.lastSync).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '...'}${S.data && S.data.sheetUrl ? ` · <a href="${esc(S.data.sheetUrl)}" target="_blank" rel="noopener" style="color:var(--accent)">Open sheet</a>` : ''}</div>`;
+    const badge = id => (id === 'followups' && due ? `<span class="badge">${due}</span>` : '');
+    const link = n => `<a href="#${n[0]}" class="${v === n[0] ? 'on' : ''}" data-tip="${n[1]}" aria-label="${n[1]}">${I(n[2])}${badge(n[0])}</a>`;
+    $('#side').innerHTML = `<a href="#dashboard" data-tip="${esc(s.company)}">${logoHTML()}</a>
+      <nav class="rail">${NAV.slice(0, 7).map(link).join('')}</nav>
+      <div class="rail rail-bottom"><span class="sep"></span>${themeBtn('')}${link(NAV[7])}<a href="#settings" data-tip="${esc(s.userName)}" aria-label="Profile">${avatarHTML()}</a></div>`;
     const bell = `<a class="ibtn" href="#followups" title="Follow-ups">${I('bell')}${due ? `<span class="dot">${due}</span>` : ''}</a>`;
-    $('#topRight').innerHTML = `<button class="ibtn" data-act="sync" title="Sync">${I('sync')}</button>${bell}
+    $('#topRight').innerHTML = `<span class="status-slot"></span><button class="ibtn" data-act="sync" title="Sync">${I('sync')}</button>${themeBtn()}${bell}
       <button class="btn orange" data-act="new-lead">${I('plus')} New lead</button>
       <a class="profile" href="#settings">${avatarHTML('lg')}<span class="pt"><small>${esc(s.company)}</small><b>${esc(s.userName)}</b></span></a>`;
     $('#mobTop').innerHTML = `<a class="brand" href="#dashboard">${logoHTML()}<span class="bt">${esc(s.company)}</span></a>
-      <div style="display:flex;gap:8px;align-items:center"><button class="ibtn" data-act="sync">${I('sync')}</button>${bell}<a href="#settings">${avatarHTML('lg')}</a></div>`;
-    $('#bottomnav').innerHTML = NAV.map(n => `<a href="#${n[0]}" class="${v === n[0] ? 'on' : ''}">${I(n[2])}<span>${n[1].replace('Daily Log', 'Daily')}</span>${n[0] === 'followups' && due ? `<span class="badge">${due}</span>` : ''}</a>`).join('');
+      <div style="display:flex;gap:8px;align-items:center"><span class="status-slot"></span>${themeBtn()}${bell}</div>`;
+    const moreOn = !MOB_NAV.includes(v);
+    $('#bottomnav').innerHTML = MOB_NAV.map(id => { const n = NAV.find(x => x[0] === id); return `<a href="#${id}" class="${v === id ? 'on' : ''}">${I(n[2])}<span>${n[1]}</span>${badge(id)}</a>`; }).join('') +
+      `<button class="${moreOn ? 'on' : ''}" data-act="more">${I('more')}<span>More</span></button>`;
     const gs = $('#globalSearch');
     if (document.activeElement !== gs) gs.value = S.search;
+    renderStatus();
+  }
+
+  function skeleton() {
+    const blk = h => `<div class="glass card skel" style="min-height:${h}px"><div class="skel-line" style="width:40%"></div><div class="skel-line" style="width:70%"></div><div class="skel-line" style="width:55%"></div></div>`;
+    return `<div class="page-h"><div><h1>Loading...</h1><p>Getting the latest data from your sheet</p></div></div><div class="row3">${blk(140)}${blk(140)}${blk(140)}</div><div class="tiles">${blk(110)}${blk(110)}${blk(110)}${blk(110)}</div>${blk(260)}`;
   }
 
   function render() {
@@ -449,21 +558,21 @@
     hideTip();
     renderShell();
     const el = $('#view');
-    if (!S.data) { el.innerHTML = '<div class="glass card empty">Loading your sheet...</div>'; return; }
+    if (!S.data) { el.innerHTML = skeleton(); return; }
     const v = currentView();
-    const views = { dashboard: viewDashboard, leads: viewLeads, followups: viewFollowups, platforms: viewPlatforms, daily: viewDaily, settings: viewSettings };
+    const views = { dashboard: viewDashboard, leads: viewLeads, followups: viewFollowups, pipeline: viewPipeline, states: viewStates, platforms: viewPlatforms, daily: viewDaily, settings: viewSettings };
     el.innerHTML = views[v]();
     paintIcons(el);
-    if (v === 'dashboard') afterMap();
   }
+  const periodSeg = () => `<div class="period">${[['month', 'This month'], ['30d', '30 days'], ['all', 'All time']].map(p => `<button data-period="${p[0]}" class="${S.period === p[0] ? 'on' : ''}">${p[1]}</button>`).join('')}</div>`;
+  const metricSeg = () => `<div class="period">${METRICS.map(x => `<button data-metric="${x[0]}" class="${S.mapMetric === x[0] ? 'on' : ''}">${x[1]}</button>`).join('')}</div>`;
 
-  /* ================= dashboard ================= */
+  /* ================= overview ================= */
   function viewDashboard() {
     const c = compute();
     const order = col => S.settings.cards.filter(x => x.on !== false && (CARDS.find(k => k.id === x.id) || {}).col === col).map(x => x.id);
     const dt = new Date(today() + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    const head = `<div class="page-h" id="top"><div><h1>Dashboard</h1><p>${esc(dt)}</p></div>
-      <div class="period">${[['month', 'This month'], ['30d', '30 days'], ['all', 'All time']].map(p => `<button data-period="${p[0]}" class="${S.period === p[0] ? 'on' : ''}">${p[1]}</button>`).join('')}</div></div>`;
+    const head = `<div class="page-h"><div><h1>Overview</h1><p>${esc(dt)}</p></div>${periodSeg()}</div>`;
     const R = {
       hello: () => cardHello(c),
       newLeads: () => cardKpi('New leads', c.cur.leads.length, c.prev ? c.prev.leads.length : null, c.sparkLeads, c.R.label),
@@ -495,7 +604,6 @@
         <div class="hero-num">${n}<small>calls</small></div>
         <a class="go" href="#followups">Start ${I('arrowR')}</a></div></div>`;
   }
-
   function spark(vals, color) {
     const W = 96, H = 40, max = Math.max(1, ...vals), n = vals.length;
     const pts = vals.map((v, i) => [i / (n - 1) * W, H - 4 - (v / max) * (H - 8)]);
@@ -513,7 +621,6 @@
       <div class="v">${cur}</div>
       <div class="foot"><span>${ch === null ? 'All time' : 'Trend ' + cmpLabel}</span>${ch === null ? '' : `<span class="${ch >= 0 ? 'up' : 'down'}">${ch >= 0 ? '+' : ''}${(ch * 100).toFixed(1)}%</span>`}</div></div>`;
   }
-
   function cardTiles(c) {
     const tgt = num(S.settings.revenueTarget);
     const p = tgt && S.period === 'month' ? Math.min(100, Math.round(c.cur.revenue / tgt * 100)) : null;
@@ -521,36 +628,31 @@
     const tile = (icon, label, val, sub, hl) => `<div class="glass card tile${hl ? ' hl' : ''}"><div class="row"><span class="ico">${I(icon)}</span><span class="cap">${label}</span></div><div class="v">${val}</div>${sub}</div>`;
     const revSub = p !== null ? `<div class="bar-target"><span style="width:${p}%"></span></div><div class="s">${p}% of ${money(tgt)} target</div>`
       : `<div class="s">${revCh === null ? 'Won orders, all time' : `<span class="${revCh >= 0 ? 'up' : 'down'}">${revCh >= 0 ? '↑' : '↓'} ${Math.abs(revCh * 100).toFixed(1)}%</span> ${c.R.label}`}</div>`;
-    return `<div class="tiles" id="card-tiles">
-      ${tile('rupee', 'Revenue', money(c.cur.revenue), revSub, true)}
+    return `<div class="tiles">${tile('rupee', 'Revenue', money(c.cur.revenue), revSub, true)}
       ${tile('target', 'Connect rate', pct(c.connectRate), `<div class="s">${c.connected} of ${c.called} called</div>`)}
       ${tile('trend', 'Conversion', pct(c.conversion), '<div class="s">Won / leads added</div>')}
-      ${tile('file', 'Open quotes', money(c.openQuotes), '<div class="s">Quotation + negotiation</div>')}
-    </div>`;
+      ${tile('file', 'Open quotes', money(c.openQuotes), '<div class="s">Quotation + negotiation</div>')}</div>`;
   }
-
   function cardFollowups(c) {
     const list = c.overdue.concat(c.dueToday).sort((a, b) => String(a.nextFollowUp).localeCompare(String(b.nextFollowUp)));
-    return `<div class="glass card" id="card-followups"><div class="card-h"><span class="cap">Today's follow-ups · ${list.length}</span><a class="more" href="#followups">Full list ${I('chevR')}</a></div>
+    return `<div class="glass card"><div class="card-h"><span class="cap">Today's follow-ups · ${list.length}</span><a class="more" href="#followups">Full list ${I('chevR')}</a></div>
       ${list.length ? (isMobile() ? `<div class="mini-list">${list.slice(0, 6).map(l => `<div class="it" data-act="call-done" data-id="${esc(l.id)}"><span class="dotc" style="background:${fuOf(l) === 'Overdue' ? '#E5383B' : '#F59E0B'}"></span><span>${esc(l.business)}</span><em>${fuOf(l) === 'Overdue' ? fmtD(l.nextFollowUp) : 'Today'}</em></div>`).join('')}</div>`
         : `<div class="tbl-wrap capped">${leadTable(list, true)}</div>`) : '<div class="empty">No calls due today.</div>'}</div>`;
   }
-
   function cardActivity() {
     const L = leads().filter(l => l.updatedAt).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, 6);
-    return `<div class="glass card" id="card-activity"><div class="card-h"><span class="cap">Recent activity</span><a class="more" href="#leads">See all ${I('chevR')}</a></div>
+    return `<div class="glass card"><div class="card-h"><span class="cap">Recent activity</span><a class="more" href="#leads">See all ${I('chevR')}</a></div>
       ${L.length ? `<div class="feed">${L.map(l => {
         const note = String(l.notes || '').split(' | ')[0] || `${l.stage || 'New'}${l.interest ? ' · ' + l.interest : ''}${l.callStatus ? ' · ' + l.callStatus : ''}`;
         return `<div class="feed-item" data-act="edit-lead" data-id="${esc(l.id)}"><b>${esc(l.business)}</b><p>${esc(note)}</p><span class="t">${esc(timeAgo(l.updatedAt))}<span class="dotc" style="background:${fuOf(l) === 'Overdue' ? '#E5383B' : interestColor(l.interest)}"></span></span></div>`;
       }).join('')}</div>` : '<div class="empty">Updates you make will show up here.</div>'}</div>`;
   }
-
   function niceMax(v) { if (v <= 4) return 4; const p = Math.pow(10, Math.floor(Math.log10(v))); const m = Math.ceil(v / p); return (m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; }
   function cardSources(c) {
     const rows = c.sources.slice(0, 6);
     if (c.sources.length > 6) rows.push(['Others', c.sources.slice(6).reduce((a, x) => a + x[1], 0)]);
     const max = niceMax(Math.max(1, ...rows.map(r => r[1])));
-    return `<div class="glass card" id="card-sources"><div class="card-h"><span class="cap">Lead sources</span><a class="more" href="#platforms">Platforms ${I('chevR')}</a></div>
+    return `<div class="glass card"><div class="card-h"><span class="cap">Lead sources</span><a class="more" href="#platforms">Platforms ${I('chevR')}</a></div>
       ${rows.length ? `<div class="breakdown"><div class="thinbars"><div class="ax">${[1, .75, .5, .25, 0].map(f => `<div style="top:${(1 - f) * 100}%"><span>${Math.round(max * f)}</span></div>`).join('')}</div>
         ${rows.map((r, i) => `<div class="b" title="${esc(r[0])}: ${r[1]}" style="height:${r[1] / max * 100}%;background:${COLORS[i % COLORS.length]}"></div>`).join('')}</div>
         <div class="legend">${rows.map((r, i) => `<div><span class="dotc" style="background:${COLORS[i % COLORS.length]}"></span><span>${esc(r[0])}</span><b>${r[1]}</b></div>`).join('')}</div></div>`
@@ -559,9 +661,14 @@
 
   /* ---------- map ---------- */
   const METRICS = [['revenue', 'Revenue'], ['orders', 'Orders'], ['leads', 'Leads']];
-  function cardMap(c) {
-    const m = S.mapMetric;
+  function mapSVG(c, opts) {
+    opts = opts || {};
     const map = window.INDIA_MAP;
+    if (!map) {
+      loadScript('india-map.js').then(render).catch(() => {});
+      return '<div class="skel" style="height:360px;border-radius:var(--r-sm);background:var(--line)"></div>';
+    }
+    const m = S.mapMetric;
     const ranked = Object.values(c.states).filter(s => s[m] > 0).sort((a, b) => b[m] - a[m]);
     const max = ranked.length ? ranked[0][m] : 0;
     const top = ranked[0] ? ranked[0].name : '';
@@ -573,37 +680,28 @@
       if (!s || !s[m]) return base;
       return `rgba(${acc},${(.25 + .6 * Math.sqrt(s[m] / max)).toFixed(2)})`;
     };
-    const fmt = v => (m === 'revenue' ? money(v) : String(v));
-    const svg = map ? `<svg viewBox="${map.viewBox}" role="img" aria-label="India sales map">${Object.keys(map.states).map(n => `<path d="${map.states[n]}" data-state="${esc(n)}" fill="${fill(n)}"${n === top ? ' class="top"' : ''}/>`).join('')}</svg>` : '<div class="empty">Map file missing</div>';
+    const classes = n => [n === top ? 'top' : '', opts.sel === n ? 'sel' : ''].filter(Boolean).join(' ');
+    return `<svg viewBox="${map.viewBox}" role="img" aria-label="India sales map">${Object.keys(map.states).map(n => `<path d="${map.states[n]}" data-state="${esc(n)}" fill="${fill(n)}"${classes(n) ? ` class="${classes(n)}"` : ''}/>`).join('')}</svg>
+      <div class="map-legend"><span>Less</span><span class="grad" style="background:linear-gradient(90deg,rgba(${acc},.25),rgba(${acc},.85))"></span><span>More</span><span class="dotc" style="background:var(--hl);border-radius:2px"></span><span>Top</span></div>`;
+  }
+  function rankedStates(c) { const m = S.mapMetric; return Object.values(c.states).filter(s => s[m] > 0).sort((a, b) => b[m] - a[m]); }
+  const fmtMetric = v => (S.mapMetric === 'revenue' ? money(v) : String(v));
+  function stateRankTable(c, limit) {
+    const m = S.mapMetric;
+    const ranked = rankedStates(c);
+    if (!ranked.length) return `<div class="empty">No ${m === 'leads' ? 'leads' : 'won orders'} with a state in this period.<br>Pick the State on each lead to fill the map.</div>`;
     const prevKey = 'p' + m[0].toUpperCase() + m.slice(1);
     const total = ranked.reduce((a, x) => a + x[m], 0);
-    return `<div class="glass card" id="card-map"><div class="card-h"><span class="cap">${I('map')} Sales by state</span>
-      <div class="period">${METRICS.map(x => `<button data-metric="${x[0]}" class="${m === x[0] ? 'on' : ''}">${x[1]}</button>`).join('')}</div></div>
-      <div class="mapgrid"><div class="map-box" data-top="${esc(top)}">${svg}
-        <div class="map-legend"><span>Less</span><span class="grad" style="background:linear-gradient(90deg,rgba(${acc},.25),rgba(${acc},.85))"></span><span>More</span><span class="dotc" style="background:var(--hl);border-radius:2px"></span><span>Top</span></div></div>
-        <div>${ranked.length ? `<table><thead><tr><th>#</th><th>State</th><th class="num">${METRICS.find(x => x[0] === m)[1]}</th><th class="num">${c.prev ? 'Change' : 'Share'}</th></tr></thead><tbody>
-          ${ranked.slice(0, 6).map((s, i) => {
-            const ch = c.prev ? change(s[m], s[prevKey]) : null;
-            return `<tr class="clickable" data-act="state-leads" data-state="${esc(s.name)}"><td><span class="rank${i === 0 ? ' r1' : ''}">${i + 1}</span></td><td><span class="nm">${esc(s.name)}</span><div class="sub">${plural(s.leads, 'lead')} · ${plural(s.orders, 'order')}</div></td><td class="num"><b>${fmt(s[m])}</b></td>
-              <td class="num">${ch === null ? (total ? Math.round(s[m] / total * 100) + '%' : '') : `<span class="${ch >= 0 ? 'up' : 'down'}">${ch >= 0 ? '↑' : '↓'} ${Math.abs(ch * 100).toFixed(1)}%</span>`}</td></tr>`;
-          }).join('')}</tbody></table>`
-          : `<div class="empty">No ${m === 'leads' ? 'leads' : 'won orders'} with a state in this period.<br>Pick the State on each lead to fill the map.</div>`}</div></div></div>`;
+    return `<table><thead><tr><th>#</th><th>State</th><th class="num">${METRICS.find(x => x[0] === m)[1]}</th><th class="num">${c.prev ? 'Change' : 'Share'}</th></tr></thead><tbody>
+      ${ranked.slice(0, limit).map((s, i) => {
+        const ch = c.prev && (s[m] || s[prevKey]) ? change(s[m], s[prevKey]) : null;
+        return `<tr class="clickable" data-act="open-state" data-state="${esc(s.name)}"><td><span class="rank${i === 0 ? ' r1' : ''}">${i + 1}</span></td><td><span class="nm">${esc(s.name)}</span><div class="sub">${plural(s.leads, 'lead')} · ${plural(s.orders, 'order')}</div></td><td class="num"><b>${fmtMetric(s[m])}</b></td>
+          <td class="num">${ch === null ? (total ? Math.round(s[m] / total * 100) + '%' : '') : `<span class="${ch >= 0 ? 'up' : 'down'}">${ch >= 0 ? '↑' : '↓'} ${Math.abs(ch * 100).toFixed(1)}%</span>`}</td></tr>`;
+      }).join('')}</tbody></table>`;
   }
-  function afterMap() {
-    const box = $('.map-box');
-    if (!box || !box.dataset.top) return;
-    const top = box.dataset.top;
-    const p = box.querySelector(`path[data-state="${CSS.escape(top)}"]`);
-    if (!p) return;
-    try {
-      const b = p.getBBox();
-      const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-      t.setAttribute('x', b.x + b.width / 2);
-      t.setAttribute('y', b.y + b.height / 2 + 4);
-      t.setAttribute('text-anchor', 'middle');
-      t.textContent = top.length > 12 ? initials(top) : top;
-      p.parentNode.appendChild(t);
-    } catch (e) { /* ignore */ }
+  function cardMap(c) {
+    return `<div class="glass card"><div class="card-h"><span class="cap">${I('map')} Sales by state</span>${metricSeg()}</div>
+      <div class="mapgrid"><div class="map-box">${mapSVG(c)}</div><div>${stateRankTable(c, 6)}<div style="margin-top:10px"><a class="more" href="#states" style="font-size:12.5px;color:var(--accent);font-weight:600">Open state report ${I('chevR')}</a></div></div></div></div>`;
   }
   function stateInfo(name) {
     const s = compute().states[name] || { leads: 0, orders: 0, revenue: 0 };
@@ -611,7 +709,7 @@
   }
   function showTip(name, x, y, pinned) {
     const tip = $('#mapTip');
-    tip.innerHTML = stateInfo(name) + (pinned ? `<button class="btn line sm" data-act="state-leads" data-state="${esc(name)}">View leads ${I('arrowR')}</button>` : '');
+    tip.innerHTML = stateInfo(name) + (pinned ? `<button class="btn line sm" data-act="open-state" data-state="${esc(name)}">State report ${I('arrowR')}</button>` : '');
     tip.classList.remove('hidden');
     const w = tip.offsetWidth, h = tip.offsetHeight;
     tip.style.left = Math.min(window.innerWidth - w - 8, Math.max(8, x + 14)) + 'px';
@@ -638,26 +736,105 @@
       const dd = new Date(d + 'T00:00:00');
       html += `<div class="sched-day">${i === 0 ? 'Today' : DOW[dd.getDay()] + ' ' + dd.getDate()}</div>` + items.slice(0, 3).map(schedItem).join('') + (items.length > 3 ? more(items.length - 3) : '');
     }
-    return `<div class="glass card" id="card-schedule"><div class="card-h"><span class="cap">Follow-up schedule</span><button class="plus" data-act="new-lead" title="New lead">${I('plus')}</button></div>${html || '<div class="empty">Nothing planned for the next 5 days.</div>'}</div>`;
+    return `<div class="glass card"><div class="card-h"><span class="cap">Follow-up schedule</span><button class="plus" data-act="new-lead" title="New lead">${I('plus')}</button></div>${html || '<div class="empty">Nothing planned for the next 5 days.</div>'}</div>`;
   }
   function cardTarget() {
     const r = (S.data.daily || []).find(x => x.date === today()) || {};
     const tgt = num(S.data.lists.dialTarget);
     const p = tgt ? Math.min(100, Math.round(num(r.dials) / tgt * 100)) : 0;
-    return `<div class="glass card" id="card-target"><div class="card-h"><span class="cap">Daily target</span><a class="more" href="#daily">Log ${I('chevR')}</a></div>
+    return `<div class="glass card"><div class="card-h"><span class="cap">Daily target</span><a class="more" href="#daily">Log ${I('chevR')}</a></div>
       <div class="ring" style="--p:${p}"><div><div><b>${num(r.dials)}</b><span>of ${tgt} dials</span></div></div></div>
       <div style="display:flex;justify-content:space-around;font-size:12.5px;text-align:center"><div><b>${num(r.connected)}</b><div class="muted">Connected</div></div><div><b>${num(r.catalogs)}</b><div class="muted">Catalogs</div></div><div><b>${num(r.orders)}</b><div class="muted">Orders</div></div></div></div>`;
   }
   function cardHot() {
     const L = leads().filter(l => l.interest === 'Hot' && isOpen(l)).sort((a, b) => num(b.quote) - num(a.quote)).slice(0, 6);
-    return `<div class="glass card" id="card-hot"><div class="card-h"><span class="cap">${I('fire')} Hot leads</span><button class="more" data-act="goto-filter" data-f="hot">All ${I('chevR')}</button></div>
+    return `<div class="glass card"><div class="card-h"><span class="cap">${I('fire')} Hot leads</span><button class="more" data-act="goto-filter" data-f="hot">All ${I('chevR')}</button></div>
       ${L.length ? `<div class="mini-list">${L.map(l => `<div class="it" data-act="edit-lead" data-id="${esc(l.id)}"><span class="dotc" style="background:#EA580C"></span><span>${esc(l.business)}</span><em>${num(l.quote) ? money(l.quote) : esc(l.stage)}</em></div>`).join('')}</div>` : '<div class="empty">No open hot leads.</div>'}</div>`;
   }
   function cardPipeline() {
     const counts = (S.data.lists.stages || []).map(s => [s, leads().filter(l => (l.stage || 'New') === s).length]);
     const max = Math.max(1, ...counts.map(x => x[1]));
-    return `<div class="glass card" id="card-pipeline"><div class="card-h"><span class="cap">${I('layers')} Pipeline</span></div>
+    return `<div class="glass card"><div class="card-h"><span class="cap">${I('layers')} Pipeline</span><a class="more" href="#pipeline">Board ${I('chevR')}</a></div>
       <div class="pipe">${counts.map(x => `<div class="st${x[0] === 'Won' ? ' won' : ''}" data-act="stage-leads" data-stage="${esc(x[0])}"><span>${esc(x[0])}</span><b>${x[1]}</b><div class="tr"><span style="width:${x[1] / max * 100}%"></span></div></div>`).join('')}</div></div>`;
+  }
+
+  /* ================= pipeline page ================= */
+  function viewPipeline() {
+    const stages = S.data.lists.stages || [];
+    const L = leads();
+    const flow = stages.filter(s => s !== 'Lost');
+    const idx = l => flow.indexOf(l.stage || 'New');
+    const notLost = L.filter(l => l.stage !== 'Lost');
+    const reached = flow.map((s, i) => notLost.filter(l => idx(l) >= i).length);
+    const totalOpen = L.filter(isOpen).reduce((a, l) => a + num(l.quote), 0);
+    const funnel = flow.map((s, i) => {
+      const next = i < flow.length - 1 ? (reached[i] ? Math.round(reached[i + 1] / reached[i] * 100) : 0) : null;
+      return `<div class="glass fs"><span class="cap">${esc(s)}</span><b>${reached[i]}</b><span>${next === null ? 'Final stage' : next + '% move to ' + esc(flow[i + 1])}</span></div>`;
+    }).join('');
+    const col = s => {
+      const items = L.filter(l => (l.stage || 'New') === s).sort((a, b) => leadValue(b) - leadValue(a));
+      const total = items.reduce((a, l) => a + leadValue(l), 0);
+      return `<div class="glass kcol${s === 'Won' ? ' won' : s === 'Lost' ? ' lost' : ''}" data-drop="${esc(s)}">
+        <div class="kcol-h"><b>${esc(s)}</b><span class="n">${items.length}</span><small>${total ? money(total) : 'No value yet'}</small></div>
+        ${items.length ? items.map(l => `<div class="kcard" draggable="true" data-drag="${esc(l.id)}" data-act="move-lead" data-id="${esc(l.id)}">
+          <b>${esc(l.business)}</b><span class="sub">${esc([l.contact, l.city].filter(Boolean).join(' · '))}</span>
+          <div class="meta">${l.interest ? `<span class="pill ${cls(l.interest)}">${esc(l.interest)}</span>` : ''}${fuPill(l)}${leadValue(l) ? `<span class="amt">${money(leadValue(l))}</span>` : ''}</div></div>`).join('') : '<div class="kempty">Drop leads here</div>'}</div>`;
+    };
+    return `<div class="page-h"><div><h1>Pipeline</h1><p>${L.filter(isOpen).length} open leads · ${money(totalOpen)} in open quotes. ${isMobile() ? 'Tap a card to move it.' : 'Drag a card to another stage, or click it.'}</p></div><button class="btn orange hide-m" data-act="new-lead">${I('plus')} New lead</button></div>
+      <div class="funnel">${funnel}</div>
+      <div class="kanban">${stages.map(col).join('')}</div>`;
+  }
+  function moveForm(l, toStage) {
+    const L = S.data.lists;
+    const st = toStage || l.stage || 'New';
+    openModal(`<form id="moveForm" data-id="${esc(l.id)}">
+      <div class="m-head"><div><h2>${esc(l.business)}</h2><p>Now in ${esc(l.stage || 'New')}${leadValue(l) ? ' · ' + money(leadValue(l)) : ''}</p></div><button type="button" class="ibtn" data-act="close-modal">${I('x')}</button></div>
+      <div class="fsec"><span class="cap">Move to stage</span>
+        <div class="stage-btns">${(L.stages || []).map(s => `<button type="button" data-pick-stage="${esc(s)}" class="${s === st ? 'on' : ''}">${esc(s)}</button>`).join('')}</div>
+        <input type="hidden" name="stage" value="${esc(st)}">
+        <div id="wonFields" class="f2 ${st === 'Won' ? '' : 'hidden'}"><label class="field"><span>Order value (₹)</span><input type="number" min="0" name="orderValue" value="${esc(l.orderValue || l.quote || '')}"></label><label class="field"><span>Order date</span><input type="date" name="orderDate" value="${esc(l.orderDate || today())}"></label></div>
+        <div id="quoteField" class="${st === 'Quotation sent' || st === 'Negotiation' ? '' : 'hidden'}"><label class="field"><span>Quote value (₹)</span><input type="number" min="0" name="quote" value="${esc(l.quote || '')}"></label></div>
+        <div id="lostField" class="${st === 'Lost' ? '' : 'hidden'}"><label class="field"><span>Lost reason</span>${select('lostReason', L.lostReasons, l.lostReason || '', true)}</label></div>
+      </div>
+      <div class="m-foot"><button type="button" class="btn line sm" data-act="edit-lead" data-id="${esc(l.id)}">${I('edit')} Edit</button><button type="button" class="btn line sm" data-act="call-done" data-id="${esc(l.id)}">${I('check')} Call done</button><span class="sp"></span><button class="btn primary" type="submit">Move</button></div></form>`);
+  }
+
+  /* ================= states page ================= */
+  function viewStates() {
+    const c = compute();
+    const m = S.mapMetric;
+    const ranked = rankedStates(c);
+    const sel = S.selState;
+    const allRows = Object.values(c.states).filter(s => s.leads || s.orders).sort((a, b) => b[m] - a[m] || b.leads - a.leads);
+    let detail;
+    if (sel) {
+      const s = c.states[sel] || { leads: 0, orders: 0, revenue: 0 };
+      const L = leads().filter(l => l.state === sel);
+      const cities = {};
+      L.forEach(l => { const k = l.city || 'Unknown'; cities[k] = cities[k] || { n: 0, rev: 0 }; cities[k].n++; if (l.stage === 'Won') cities[k].rev += num(l.orderValue); });
+      const cityRows = Object.entries(cities).sort((a, b) => b[1].n - a[1].n).slice(0, 6);
+      const cmax = Math.max(1, ...cityRows.map(x => x[1].n));
+      const conv = s.leads ? s.orders / s.leads : 0;
+      detail = `<div class="glass card"><div class="card-h"><span class="cap">${I('pin')} ${esc(sel)}</span><button class="more" data-act="clear-sel">Clear ${I('x')}</button></div>
+        <div class="kv3"><div><b>${s.leads}</b><span>Leads</span></div><div><b>${s.orders}</b><span>Orders</span></div><div><b>${money(s.revenue)}</b><span>Revenue</span></div></div>
+        <div class="kv3" style="margin-top:8px"><div><b>${pct(conv)}</b><span>Conversion</span></div><div><b>${money(s.orders ? s.revenue / s.orders : 0)}</b><span>Avg order</span></div><div><b>${L.filter(l => l.interest === 'Hot' && isOpen(l)).length}</b><span>Hot open</span></div></div>
+        <div class="cap" style="margin:16px 0 10px">Top cities (all time)</div>
+        ${cityRows.length ? `<div class="hbars">${cityRows.map(([k, v]) => `<div class="hbar"><span>${esc(k)}</span><span class="tr"><span style="width:${v.n / cmax * 100}%;background:var(--accent)"></span></span><em>${plural(v.n, 'lead')}</em></div>`).join('')}</div>` : '<p class="hint">No leads from this state yet.</p>'}
+        <div class="cap" style="margin:16px 0 4px">Leads</div>
+        <div class="mini-list">${L.slice(0, 8).map(l => `<div class="it" data-act="edit-lead" data-id="${esc(l.id)}"><span class="dotc" style="background:${interestColor(l.interest)}"></span><span>${esc(l.business)}</span><em>${esc(l.stage || 'New')}</em></div>`).join('') || '<p class="hint">None</p>'}</div>
+        ${L.length ? `<button class="btn line sm" style="margin-top:10px" data-act="state-leads" data-state="${esc(sel)}">See all ${L.length} in Leads ${I('arrowR')}</button>` : ''}</div>`;
+    } else {
+      detail = `<div class="glass card"><div class="card-h"><span class="cap">Top states</span></div>${stateRankTable(c, 8)}<p class="hint" style="margin-top:10px">Tap a state on the map or in the table for its report.</p></div>`;
+    }
+    return `<div class="page-h"><div><h1>Sales by state</h1><p>${ranked.length ? `${ranked[0].name} is on top with ${fmtMetric(ranked[0][m])}` : 'Add the State on your leads to see the map fill up'}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap">${metricSeg()}${periodSeg()}</div></div>
+      <div class="state-grid"><div class="glass card"><div class="map-box big">${mapSVG(c, { sel })}</div></div>${detail}</div>
+      <div class="glass card"><div class="card-h"><span class="cap">All states · ${allRows.length}</span></div>
+        ${allRows.length ? `<div class="tbl-wrap"><table><thead><tr><th>State</th><th class="num">Leads</th><th class="num">Orders</th><th class="num">Revenue</th><th class="num">Conversion</th><th class="num">Avg order</th>${c.prev ? '<th class="num">Change</th>' : ''}</tr></thead><tbody>
+          ${allRows.map(s => {
+            const pv = s['p' + m[0].toUpperCase() + m.slice(1)];
+            const ch = c.prev ? ((s[m] || pv) ? change(s[m], pv) : 'none') : null;
+            return `<tr class="clickable" data-act="open-state" data-state="${esc(s.name)}"><td class="nm">${esc(s.name)}</td><td class="num">${s.leads}</td><td class="num">${s.orders}</td><td class="num"><b>${money(s.revenue)}</b></td><td class="num">${pct(s.leads ? s.orders / s.leads : 0)}</td><td class="num">${money(s.orders ? s.revenue / s.orders : 0)}</td>${ch === null ? '' : ch === 'none' ? '<td class="num muted">–</td>' : `<td class="num"><span class="${ch >= 0 ? 'up' : 'down'}">${ch >= 0 ? '↑' : '↓'} ${Math.abs(ch * 100).toFixed(1)}%</span></td>`}</tr>`;
+          }).join('')}</tbody></table></div>` : '<div class="empty">No data for this period.</div>'}</div>`;
   }
 
   /* ================= leads ================= */
@@ -700,18 +877,14 @@
   }
   function leadTable(list, compact) {
     return `<table><thead><tr><th>Name</th>${compact ? '' : '<th>Phone</th><th>Location</th><th>Source</th>'}<th>Interest</th><th>Stage</th><th>Follow-up</th>${compact ? '' : '<th class="num">Value</th>'}<th class="num"></th></tr></thead><tbody>
-      ${list.map(l => {
-        const amt = l.stage === 'Won' ? num(l.orderValue) : num(l.quote);
-        return `<tr><td class="clickable" data-act="edit-lead" data-id="${esc(l.id)}"><div class="nm">${esc(l.business)}</div><div class="sub">${esc(l.contact || '')}${compact && l.city ? ' · ' + esc(l.city) : ''}</div></td>
+      ${list.map(l => `<tr><td class="clickable" data-act="edit-lead" data-id="${esc(l.id)}"><div class="nm">${esc(l.business)}</div><div class="sub">${esc(l.contact || '')}${compact && l.city ? ' · ' + esc(l.city) : ''}</div></td>
           ${compact ? '' : `<td class="sub">${esc(l.phone || '')}</td><td><div>${esc(l.city || '')}</div><div class="sub">${esc(l.state || '')}</div></td><td class="sub">${esc(l.source || '')}</td>`}
           <td>${l.interest ? `<span class="pill ${cls(l.interest)}">${esc(l.interest)}</span>` : ''}</td><td>${stagePill(l)}</td><td>${fuPill(l)}</td>
-          ${compact ? '' : `<td class="num"><b>${amt ? money(amt) : ''}</b></td>`}<td class="num">${actBtns(l, true)}</td></tr>`;
-      }).join('')}</tbody></table>`;
+          ${compact ? '' : `<td class="num"><b>${leadValue(l) ? money(leadValue(l)) : ''}</b></td>`}<td class="num">${actBtns(l, true)}</td></tr>`).join('')}</tbody></table>`;
   }
   function leadCard(l) {
-    const amt = l.stage === 'Won' ? num(l.orderValue) : num(l.quote);
     return `<article class="glass lcard"><div class="top" data-act="edit-lead" data-id="${esc(l.id)}"><div><h3>${esc(l.business)}</h3><p>${esc([l.contact, l.city, l.state].filter(Boolean).join(' · '))}</p></div>${l.interest ? `<span class="pill ${cls(l.interest)}">${esc(l.interest)}</span>` : ''}</div>
-      <div class="meta">${stagePill(l)}${fuPill(l)}${l.source ? `<span class="pill">${esc(l.source)}</span>` : ''}${amt ? `<span class="amt">${money(amt)}</span>` : ''}</div>
+      <div class="meta">${stagePill(l)}${fuPill(l)}${l.source ? `<span class="pill">${esc(l.source)}</span>` : ''}${leadValue(l) ? `<span class="amt">${money(leadValue(l))}</span>` : ''}</div>
       ${l.notes ? `<p class="note">${esc(l.notes)}</p>` : ''}${actBtns(l)}</article>`;
   }
   function viewLeads() {
@@ -721,11 +894,13 @@
     if (S.stageFilter) active.push(`<button class="active-filter" data-act="clear-stage">Stage: ${esc(S.stageFilter)} ${I('x')}</button>`);
     if (S.stateFilter) active.push(`<button class="active-filter" data-act="clear-state">State: ${esc(S.stateFilter)} ${I('x')}</button>`);
     if (S.search) active.push(`<button class="active-filter" data-act="clear-search">Search: "${esc(S.search)}" ${I('x')}</button>`);
+    const shown = rows.slice(0, S.leadLimit || 150);
     return `<div class="page-h"><div><h1>Leads</h1><p>${all.length} leads · ${rows.length} shown</p></div><button class="btn orange hide-m" data-act="new-lead">${I('plus')} New lead</button></div>
       <div class="fchips">${FILTERS.map(x => `<button class="fchip${S.filter === x[0] ? ' on' : ''}" data-filter="${x[0]}">${x[1]} <b>${all.filter(x[2]).length}</b></button>`).join('')}</div>
       ${active.length ? `<div class="toolbar">${active.join('')}</div>` : ''}
-      ${rows.length ? (isMobile() ? `<div class="lead-cards">${rows.map(leadCard).join('')}</div>` : `<div class="glass card" style="padding:6px 8px"><div class="tbl-wrap">${leadTable(rows)}</div></div>`)
-        : `<div class="glass card empty">No leads found.<br><br><button class="btn orange sm" data-act="new-lead">${I('plus')} Add a lead</button></div>`}`;
+      ${rows.length ? (isMobile() ? `<div class="lead-cards">${shown.map(leadCard).join('')}</div>` : `<div class="glass card" style="padding:6px 8px"><div class="tbl-wrap">${leadTable(shown)}</div></div>`)
+        : `<div class="glass card empty">No leads found.<br><br><button class="btn orange sm" data-act="new-lead">${I('plus')} Add a lead</button></div>`}
+      ${rows.length > shown.length ? `<button class="btn line block" data-act="more-leads">Show more (${rows.length - shown.length} left)</button>` : ''}`;
   }
 
   /* ================= follow-ups ================= */
@@ -749,20 +924,49 @@
     const rows = (S.data.platforms || []).slice().sort((a, b) => String(b.week).localeCompare(String(a.week)) || String(a.platform).localeCompare(String(b.platform)));
     const e = S.editPlat || { week: monday(today()), platform: (S.data.lists.sources || [])[0] || '' };
     const numF = (k, label) => `<label class="field"><span>${label}</span><input type="number" inputmode="numeric" min="0" name="${k}" value="${esc(e[k] == null ? '' : e[k])}"></label>`;
-    return `<div class="page-h"><div><h1>Platforms</h1><p>Weekly numbers per platform. Leads, orders and revenue come from your leads automatically.</p></div></div>
-      <div class="dash"><div class="col"><div class="glass card">${rows.length ? `<div class="tbl-wrap"><table><thead><tr><th>Week</th><th>Platform</th><th class="num">Posts</th><th class="num">Reach</th><th class="num">DMs</th><th class="num">Spend</th><th class="num">Leads</th><th class="num">Won</th><th class="num">Revenue</th><th class="num">CPL</th><th class="num">ROAS</th></tr></thead><tbody>
+    // per platform totals (all weeks) + leads from all leads
+    const agg = {};
+    rows.forEach(r => { const a = agg[r.platform] = agg[r.platform] || { spend: 0, reach: 0, dms: 0 }; a.spend += num(r.adSpend); a.reach += num(r.reach); a.dms += num(r.dms); });
+    leads().forEach(l => { if (!l.source) return; const a = agg[l.source] = agg[l.source] || { spend: 0, reach: 0, dms: 0 }; a.leads = (a.leads || 0) + 1; if (l.stage === 'Won') { a.won = (a.won || 0) + 1; a.rev = (a.rev || 0) + num(l.orderValue); } });
+    const perf = Object.entries(agg).map(([k, a]) => ({ name: k, leads: a.leads || 0, won: a.won || 0, rev: a.rev || 0, spend: a.spend })).sort((x, y) => y.leads - x.leads);
+    const pmax = Math.max(1, ...perf.map(p => p.leads));
+    const perfCard = `<div class="glass card"><div class="card-h"><span class="cap">Platform performance (all time)</span></div>
+      ${perf.length ? `<div class="hbars">${perf.map((p, i) => `<div class="hbar"><span>${esc(p.name)}</span><span class="tr"><span style="width:${p.leads / pmax * 100}%;background:${COLORS[i % COLORS.length]}"></span></span><em>${plural(p.leads, 'lead')} · ${p.won} won${p.spend ? ` · CPL ${money(p.leads ? p.spend / p.leads : 0)} · ROAS ${(p.spend ? p.rev / p.spend : 0).toFixed(1)}x` : ''}</em></div>`).join('')}</div>` : '<div class="empty">No data yet.</div>'}</div>`;
+    const table = `<div class="glass card">${rows.length ? `<div class="tbl-wrap"><table><thead><tr><th>Week</th><th>Platform</th><th class="num">Posts</th><th class="num">Reach</th><th class="num">DMs</th><th class="num">Spend</th><th class="num">Leads</th><th class="num">Won</th><th class="num">Revenue</th><th class="num">CPL</th><th class="num">ROAS</th></tr></thead><tbody>
           ${rows.map(r => `<tr class="clickable" data-act="plat-edit" data-week="${esc(r.week)}" data-platform="${esc(r.platform)}"><td>${fmtD(r.week)}</td><td class="nm">${esc(r.platform)}</td><td class="num">${num(r.posts)}</td><td class="num">${num(r.reach).toLocaleString('en-IN')}</td><td class="num">${num(r.dms)}</td><td class="num">${money(r.adSpend)}</td><td class="num"><b>${num(r.leads)}</b></td><td class="num">${num(r.won)}</td><td class="num">${money(r.revenue)}</td><td class="num">${money(r.cpl)}</td><td class="num">${num(r.roas).toFixed(1)}x</td></tr>`).join('')}
-          </tbody></table></div>` : '<div class="empty">No weekly entries yet.</div>'}</div></div>
-      <div class="col"><form class="glass card" id="platForm"><div class="card-h"><span class="cap">${S.editPlat ? 'Edit entry' : 'New weekly entry'}</span>${S.editPlat ? '<button type="button" class="btn line sm" data-act="plat-new">New</button>' : ''}</div>
+          </tbody></table></div>` : '<div class="empty">No weekly entries yet.</div>'}</div>`;
+    const form = `<form class="glass card" id="platForm"><div class="card-h"><span class="cap">${S.editPlat ? 'Edit entry' : 'New weekly entry'}</span>${S.editPlat ? '<button type="button" class="btn line sm" data-act="plat-new">New</button>' : ''}</div>
         <div style="display:grid;gap:12px"><label class="field"><span>Week starting (Monday)</span><input type="date" name="week" value="${esc(e.week)}" required></label>
         <label class="field"><span>Platform</span>${select('platform', S.data.lists.sources, e.platform)}</label>
         <div class="f2">${numF('posts', 'Posts / reels')}${numF('reach', 'Reach')}${numF('followers', 'Followers gained')}${numF('dms', 'DMs / inquiries')}</div>
         ${numF('adSpend', 'Ad spend (₹)')}</div>
-        <div class="m-foot" style="position:static;background:none">${S.editPlat ? `<button type="button" class="btn danger sm" data-act="plat-del">${I('trash')}</button>` : ''}<span class="sp"></span><button class="btn primary" type="submit">Save</button></div></form></div></div>`;
+        <div class="m-foot" style="position:static;background:none">${S.editPlat ? `<button type="button" class="btn danger sm" data-act="plat-del">${I('trash')}</button>` : ''}<span class="sp"></span><button class="btn primary" type="submit">Save</button></div></form>`;
+    return `<div class="page-h"><div><h1>Platforms</h1><p>Weekly numbers per platform. Leads, orders and revenue come from your leads automatically.</p></div></div>
+      ${isMobile() ? perfCard + form + table : `<div class="dash"><div class="col">${perfCard}${table}</div><div class="col">${form}</div></div>`}`;
   }
 
   /* ================= daily log ================= */
   const DAILY_F = [['dials', 'Dials'], ['connected', 'Connected'], ['hotWarm', 'Hot + warm'], ['catalogs', 'Catalogs sent'], ['quotes', 'Quotes sent'], ['orders', 'Orders']];
+  function dailyChart() {
+    const t = today();
+    const days = Array.from({ length: 30 }, (_, i) => addDays(t, i - 29));
+    const byDate = {};
+    (S.data.daily || []).forEach(r => { byDate[r.date] = r; });
+    const dials = days.map(d => num((byDate[d] || {}).dials));
+    const conn = days.map(d => num((byDate[d] || {}).connected));
+    const tgt = num(S.data.lists.dialTarget);
+    const W = 1000, H = 230, pl = 34, pb = 24, pt = 10;
+    const max = niceMax(Math.max(tgt, ...dials, 1));
+    const bw = (W - pl) / days.length;
+    const y = v => pt + (H - pt - pb) * (1 - v / max);
+    const grid = [0, .5, 1].map(f => `<line x1="${pl}" x2="${W}" y1="${y(max * f)}" y2="${y(max * f)}"/><text x="0" y="${y(max * f) + 3}">${Math.round(max * f)}</text>`).join('');
+    const bars = dials.map((v, i) => `<rect x="${pl + i * bw + bw * .2}" y="${y(v)}" width="${bw * .6}" height="${Math.max(0, H - pb - y(v))}" rx="2" fill="${S.settings.accent}" opacity=".85"><title>${fmtD(days[i])}: ${v} dials</title></rect>`).join('');
+    const line = conn.map((v, i) => `${i ? 'L' : 'M'}${(pl + i * bw + bw / 2).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+    const labels = days.map((d, i) => (i % 5 === 0 || i === days.length - 1) ? `<text x="${pl + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${fmtD(d)}</text>` : '').join('');
+    return `<div class="glass card chart"><div class="card-h"><span class="cap">Last 30 days</span></div>
+      <svg viewBox="0 0 ${W} ${H}"><g class="grid">${grid}</g>${tgt ? `<line x1="${pl}" x2="${W}" y1="${y(tgt)}" y2="${y(tgt)}" stroke="${S.settings.highlight}" stroke-dasharray="5 4" stroke-width="1.5"/>` : ''}${bars}<path d="${line}" fill="none" stroke="#16A34A" stroke-width="2"/>${labels}</svg>
+      <div class="legend-inline"><span><span class="dotc" style="background:${S.settings.accent};border-radius:2px"></span>Dials</span><span><span class="dotc" style="background:#16A34A"></span>Connected</span>${tgt ? `<span><span class="dotc" style="background:${S.settings.highlight};border-radius:2px"></span>Target ${tgt}</span>` : ''}</div></div>`;
+  }
   function viewDaily() {
     const date = S.dailyDate || today();
     const r = (S.data.daily || []).find(x => x.date === date) || {};
@@ -780,7 +984,7 @@
           ${rows.map(x => `<tr class="clickable" data-act="daily-pick" data-date="${esc(x.date)}"><td class="nm">${fmtD(x.date)}</td><td class="num"><b>${num(x.dials)}</b></td><td class="num">${num(x.connected)}</td><td class="num">${num(x.hotWarm)}</td><td class="num">${num(x.catalogs)}</td><td class="num">${num(x.quotes)}</td><td class="num">${num(x.orders)}</td><td class="num">${pct(x.connectRate)}</td><td class="num">${pct(x.targetPct)}</td></tr>`).join('')}
         </tbody></table></div>` : '<div class="empty">No entries yet.</div>'}</div>`;
     return `<div class="page-h"><div><h1>Daily Log</h1><p>Tap + during the day, save in the evening. Saving the same date again updates it.</p></div></div>
-      ${isMobile() ? form + table : `<div class="dash"><div class="col">${table}</div><div class="col">${form}</div></div>`}`;
+      ${isMobile() ? form + dailyChart() + table : `<div class="dash"><div class="col">${dailyChart()}${table}</div><div class="col">${form}</div></div>`}`;
   }
 
   /* ================= settings ================= */
@@ -799,6 +1003,7 @@
       body = `<div class="glass card"><div class="card-h"><span class="cap">Background</span></div>
           <div class="swatches">${BGS.map(b => `<button type="button" class="swatch bg-${b[0]}${d.bg === b[0] ? ' on' : ''}" data-bg="${b[0]}"><span>${b[1]}</span></button>`).join('')}
             ${d.bgUrl ? `<button type="button" class="swatch${d.bg === 'custom' ? ' on' : ''}" data-bg="custom" style="background-image:url('${esc(d.bgUrl)}')"><span>My photo</span></button>` : ''}</div>
+          <p class="hint" style="margin-top:8px">In dark mode, colourful presets switch to Midnight automatically.</p>
           <div class="upload-row" style="margin-top:12px"><label class="btn line sm">${I('upload')} Upload your photo<input type="file" accept="image/*" data-upload="bg" hidden></label><span class="hint">Saved to your Google Drive, shows on all devices.</span></div>
           ${row('Background blur', '', range('bgBlur', 0, 30, 'px'))}${row('Background dim', '', range('bgDim', 0, 70, '%'))}</div>
         <div class="glass card"><div class="card-h"><span class="cap">Glass and shape</span></div>
@@ -812,7 +1017,7 @@
           ${colorRow('accent', 'Main colour', 'Buttons, links, map', ACCENTS)}
           ${colorRow('highlight', 'Highlight colour', 'Hello card, revenue, top state, New lead', HIGHLIGHTS)}</div>`;
     } else if (t === 'dashboard') {
-      body = `<div class="glass card card-order"><div class="card-h"><span class="cap">Cards on the dashboard</span></div><p class="hint" style="margin-bottom:6px">Turn cards on or off and move them up or down.</p>
+      body = `<div class="glass card card-order"><div class="card-h"><span class="cap">Cards on the overview</span></div><p class="hint" style="margin-bottom:6px">Turn cards on or off and move them up or down.</p>
           ${['main', 'side'].map(col => `<div class="cap" style="margin:12px 0 2px">${col === 'main' ? 'Main column' : 'Right column'}</div>` + d.cards.filter(c => (CARDS.find(k => k.id === c.id) || {}).col === col).map(c => {
             const k = CARDS.find(x => x.id === c.id);
             return `<div class="set-row"><div class="l">${k.name}<small>${k.desc}</small></div><div class="ctl"><button type="button" class="ibtn" data-move="${c.id}" data-dir="-1" title="Move up">${I('chevU')}</button><button type="button" class="ibtn" data-move="${c.id}" data-dir="1" title="Move down">${I('chevD')}</button><label class="switch"><input type="checkbox" data-card="${c.id}" ${c.on !== false ? 'checked' : ''}><span></span></label></div></div>`;
@@ -854,6 +1059,7 @@
           ${row('Mode', '', isDemo() ? 'Demo' : 'Google Sheet')}
           ${row('Server', CFG.apiUrl ? 'Set in config.js' : 'Saved on this device', `<span class="muted" style="font-size:12px;max-width:200px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle">${esc(isDemo() ? 'none' : S.api)}</span>`)}
           ${row('Leads in sheet', '', String(leads().length))}
+          ${row('Changes waiting to save', '', String(S.queue.length))}
           ${row('Last sync', '', S.lastSync ? new Date(S.lastSync).toLocaleString('en-IN') : '')}
           <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">${S.data.sheetUrl ? `<a class="btn line" href="${esc(S.data.sheetUrl)}" target="_blank" rel="noopener">${I('ext')} Open Google Sheet</a>` : ''}<button type="button" class="btn line" data-act="sync">${I('sync')} Sync now</button></div></div>`;
     }
@@ -922,7 +1128,6 @@
       <div class="fsec"><span class="cap">Notes</span><label class="field"><textarea name="notes" rows="3" placeholder="Anything to remember about this lead">${esc(l.notes || '')}</textarea></label>${f('date', 'Date added', 'date')}</div>
       <div class="m-foot">${isNew ? '' : `<button type="button" class="btn danger sm" data-act="delete-lead" data-id="${esc(l.id)}">${I('trash')}</button>`}<span class="sp"></span><button type="button" class="btn line" data-act="close-modal">Cancel</button><button class="btn primary" type="submit">Save</button></div></form>`);
   }
-
   function callDoneForm(l) {
     const L = S.data.lists;
     const st = !l.stage || l.stage === 'New' ? 'Contacted' : l.stage;
@@ -948,7 +1153,6 @@
     tg('#quoteField', st === 'Quotation sent' || st === 'Negotiation');
     tg('#lostField', st === 'Lost');
   }
-
   function fillTpl(text, l) {
     const s = S.settings;
     const map = { contact: l.contact || 'there', business: l.business || '', city: l.city || '', company: s.company || '', me: s.userName || '' };
@@ -962,10 +1166,28 @@
         <button type="button" data-act="wa-send" data-id="${esc(l.id)}" data-ti="-1"><b>Blank message</b><span>Open the chat without text</span></button></div>
       <p class="hint" style="margin-top:12px">Edit templates in Settings › Business.</p>`);
   }
+  function moreMenu() {
+    openModal(`<div class="m-head"><div><h2>Menu</h2></div><button type="button" class="ibtn" data-act="close-modal">${I('x')}</button></div>
+      <div class="menu-list">${NAV.filter(n => !MOB_NAV.includes(n[0])).map(n => `<a href="#${n[0]}" data-act="close-modal">${I(n[2])}${n[1]}</a>`).join('')}
+        <button type="button" data-act="theme">${I(S.settings.theme === 'dark' ? 'sun' : 'moon')}${S.settings.theme === 'dark' ? 'Light mode' : 'Dark mode'}</button>
+        <button type="button" data-act="lock-now">${I('lock')}Lock now</button></div>`);
+  }
 
   const formData = form => { const o = {}; Array.from(form.elements).forEach(el => { if (el.name) o[el.name] = el.value.trim(); }); return o; };
   const setBusy = (form, on) => form.querySelectorAll('button').forEach(b => { b.disabled = on; });
   function go(view) { if (currentView() === view) render(); else location.hash = view; }
+  function saveLeadPatch(patch, msg) {
+    if (patch.stage === 'Won' && !patch.orderDate) patch.orderDate = today();
+    enqueue('saveLead', patch, msg);
+  }
+  function toggleTheme() {
+    const t = S.settings.theme === 'dark' ? 'light' : 'dark';
+    S.settings = mergeSettings(Object.assign({}, S.settings, { theme: t }));
+    if (S.draft) S.draft.theme = t;
+    applyLook(S.draft ? mergeSettings(S.draft) : S.settings);
+    render();
+    enqueue('saveSettings', { settings: S.settings });
+  }
 
   /* ================= events ================= */
   document.addEventListener('click', e => {
@@ -975,19 +1197,23 @@
     const tip = $('#mapTip');
     if (tip && !tip.classList.contains('hidden') && !e.target.closest('#mapTip') && !e.target.closest('path[data-state]')) hideTip();
     const path = e.target.closest('path[data-state]');
-    if (path) { showTip(path.dataset.state, e.clientX, e.clientY, true); return; }
-
-    const t = e.target.closest('[data-act],[data-filter],[data-step],[data-days],[data-period],[data-metric],[data-tab],[data-scroll],[data-set],[data-bg],[data-color],[data-move]');
-    if (!t) return;
-    const ds = t.dataset;
-
-    if (ds.scroll) {
-      e.preventDefault();
-      if (currentView() !== 'dashboard') { location.hash = 'dashboard'; return; }
-      const el = ds.scroll === 'top' ? document.body : document.getElementById(ds.scroll);
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (path) {
+      if (currentView() === 'states') { S.selState = path.dataset.state; render(); }
+      else showTip(path.dataset.state, e.clientX, e.clientY, true);
       return;
     }
+    const ps = e.target.closest('[data-pick-stage]');
+    if (ps) {
+      const form = ps.closest('form');
+      form.querySelector('[name=stage]').value = ps.dataset.pickStage;
+      form.querySelectorAll('[data-pick-stage]').forEach(b => b.classList.toggle('on', b === ps));
+      toggleStageFields(form);
+      return;
+    }
+
+    const t = e.target.closest('[data-act],[data-filter],[data-step],[data-days],[data-period],[data-metric],[data-tab],[data-set],[data-bg],[data-color],[data-move]');
+    if (!t) return;
+    const ds = t.dataset;
     if (ds.set) {
       S.draft[ds.set] = ds.val;
       if (ds.set === 'period') S.period = ds.val;
@@ -1009,7 +1235,7 @@
       if (j >= 0 && j < arr.length) { [arr[i], arr[j]] = [arr[j], arr[i]]; render(); }
       return;
     }
-    if (ds.filter) { S.filter = ds.filter; render(); return; }
+    if (ds.filter) { S.filter = ds.filter; S.leadLimit = 0; render(); return; }
     if (ds.step) { const inp = t.closest('form').querySelector(`[name=${ds.for}]`); inp.value = Math.max(0, num(inp.value) + Number(ds.step)); return; }
     if (ds.days !== undefined && t.closest('.quick')) {
       const box = t.closest('.quick');
@@ -1024,6 +1250,7 @@
     if (act === 'new-lead') leadForm(null);
     else if (act === 'edit-lead') { const l = findLead(ds.id); if (l) leadForm(l); }
     else if (act === 'call-done') { const l = findLead(ds.id); if (l) callDoneForm(l); }
+    else if (act === 'move-lead') { const l = findLead(ds.id); if (l) moveForm(l); }
     else if (act === 'wa') { const l = findLead(ds.id); if (l) waPicker(l); }
     else if (act === 'wa-send') {
       const l = findLead(ds.id);
@@ -1032,18 +1259,23 @@
       closeModal();
     }
     else if (act === 'close-modal') closeModal();
+    else if (act === 'more') moreMenu();
+    else if (act === 'theme') { closeModal(); toggleTheme(); }
     else if (act === 'sync') sync();
     else if (act === 'logout') { if (confirm('Log out from this device?')) logout(); }
-    else if (act === 'lock-now') lockNow();
+    else if (act === 'lock-now') { closeModal(); lockNow(); }
     else if (act === 'clear-stage') { S.stageFilter = ''; render(); }
     else if (act === 'clear-state') { S.stateFilter = ''; render(); }
     else if (act === 'clear-search') { S.search = ''; render(); }
+    else if (act === 'clear-sel') { S.selState = ''; render(); }
+    else if (act === 'more-leads') { S.leadLimit = (S.leadLimit || 150) + 150; render(); }
     else if (act === 'stage-leads') { S.filter = 'all'; S.stateFilter = ''; S.stageFilter = ds.stage; go('leads'); }
     else if (act === 'state-leads') { hideTip(); S.filter = 'all'; S.stageFilter = ''; S.stateFilter = ds.state; go('leads'); }
+    else if (act === 'open-state') { hideTip(); S.selState = ds.state; go('states'); }
     else if (act === 'goto-filter') { S.filter = ds.f; S.stageFilter = ''; S.stateFilter = ''; go('leads'); }
     else if (act === 'delete-lead') {
       const l = findLead(ds.id);
-      if (l && confirm(`Delete "${l.business}" from the sheet?`)) write('deleteLead', { id: l.id }, 'Lead deleted').then(closeModal).catch(() => {});
+      if (l && confirm(`Delete "${l.business}" from the sheet?`)) { closeModal(); enqueue('deleteLead', { id: l.id }, 'Lead deleted'); }
     }
     else if (act === 'plat-edit') { S.editPlat = (S.data.platforms || []).find(r => r.week === ds.week && r.platform === ds.platform); render(); }
     else if (act === 'plat-new') { S.editPlat = null; render(); }
@@ -1055,13 +1287,41 @@
     else if (act === 'clear-photos') { S.draft.logoUrl = ''; S.draft.avatarUrl = ''; render(); }
     else if (act === 'set-cancel') { S.draft = null; applyLook(S.settings); S.period = S.settings.period; S.mapMetric = S.settings.mapMetric; render(); toast('Changes discarded'); }
     else if (act === 'set-reset') {
-      if (confirm('Reset the look and dashboard to default? Names, photos and templates are kept.')) {
+      if (confirm('Reset the look and overview to default? Names, photos and templates are kept.')) {
         const d = S.draft;
         S.draft = Object.assign(JSON.parse(JSON.stringify(DEFAULTS)), { company: d.company, userName: d.userName, logoUrl: d.logoUrl, avatarUrl: d.avatarUrl, waTemplates: d.waTemplates, revenueTarget: d.revenueTarget, bgUrl: d.bgUrl, autoLock: d.autoLock });
         previewDraft(); render();
       }
     }
     else if (act === 'set-save') saveSettings();
+  });
+
+  // Pipeline drag and drop (desktop)
+  document.addEventListener('dragstart', e => {
+    const c = e.target.closest && e.target.closest('[data-drag]');
+    if (!c) return;
+    e.dataTransfer.setData('text/plain', c.dataset.drag);
+    e.dataTransfer.effectAllowed = 'move';
+    c.classList.add('drag');
+  });
+  document.addEventListener('dragend', e => { const c = e.target.closest && e.target.closest('[data-drag]'); if (c) c.classList.remove('drag'); document.querySelectorAll('.kcol.over').forEach(x => x.classList.remove('over')); });
+  document.addEventListener('dragover', e => {
+    const col = e.target.closest && e.target.closest('[data-drop]');
+    if (!col) return;
+    e.preventDefault();
+    document.querySelectorAll('.kcol.over').forEach(x => { if (x !== col) x.classList.remove('over'); });
+    col.classList.add('over');
+  });
+  document.addEventListener('drop', e => {
+    const col = e.target.closest && e.target.closest('[data-drop]');
+    if (!col) return;
+    e.preventDefault();
+    col.classList.remove('over');
+    const l = findLead(e.dataTransfer.getData('text/plain'));
+    const to = col.dataset.drop;
+    if (!l || (l.stage || 'New') === to) return;
+    if (to === 'Won' || to === 'Lost' || to === 'Quotation sent') moveForm(l, to);
+    else saveLeadPatch({ id: l.id, business: l.business, stage: to }, `Moved to ${to}`);
   });
 
   function saveSettings() {
@@ -1077,9 +1337,8 @@
     S.settings = d;
     S.draft = null;
     applyLook(d);
-    write('saveSettings', { settings: d }, 'Settings saved').then(() => {
-      if (newDial !== null && newDial !== num(S.data.lists.dialTarget)) return write('saveLists', Object.assign({}, S.data.lists, { dialTarget: newDial }), null);
-    }).catch(() => {});
+    enqueue('saveSettings', { settings: d }, 'Settings saved');
+    if (newDial !== null && newDial !== num(S.data.lists.dialTarget)) write('saveLists', Object.assign({}, S.data.lists, { dialTarget: newDial }), null).catch(() => {});
   }
 
   document.addEventListener('pointermove', e => {
@@ -1144,10 +1403,11 @@
     }
     if (form.id === 'leadForm') {
       const d = formData(form);
+      if (!d.business) { toast('Business name is required', true); return; }
       if (form.dataset.id) d.id = form.dataset.id;
-      if (d.stage === 'Won' && !d.orderDate) d.orderDate = today();
-      setBusy(form, true);
-      write('saveLead', d, form.dataset.id ? 'Lead updated' : 'Lead added to your sheet').then(closeModal).catch(() => setBusy(form, false));
+      else { d.id = nextLeadId(); d._create = true; if (!d.date) d.date = today(); }
+      closeModal();
+      saveLeadPatch(d, form.dataset.id ? 'Lead updated' : 'Lead added');
     }
     if (form.id === 'callForm') {
       const l = findLead(form.dataset.id);
@@ -1157,8 +1417,18 @@
       if (d.stage === 'Won') { patch.orderValue = d.orderValue; patch.orderDate = d.orderDate || today(); patch.nextFollowUp = ''; }
       if (d.stage === 'Quotation sent' || d.stage === 'Negotiation') patch.quote = d.quote;
       if (d.stage === 'Lost') { patch.lostReason = d.lostReason; patch.nextFollowUp = ''; }
-      setBusy(form, true);
-      write('saveLead', patch, 'Call saved').then(closeModal).catch(() => setBusy(form, false));
+      closeModal();
+      saveLeadPatch(patch, 'Call saved');
+    }
+    if (form.id === 'moveForm') {
+      const l = findLead(form.dataset.id);
+      const d = formData(form);
+      const patch = { id: l.id, business: l.business, stage: d.stage };
+      if (d.stage === 'Won') { patch.orderValue = d.orderValue; patch.orderDate = d.orderDate || today(); patch.nextFollowUp = ''; }
+      if (d.stage === 'Quotation sent' || d.stage === 'Negotiation') patch.quote = d.quote;
+      if (d.stage === 'Lost') { patch.lostReason = d.lostReason; patch.nextFollowUp = ''; }
+      closeModal();
+      if ((l.stage || 'New') !== d.stage || d.quote || d.orderValue) saveLeadPatch(patch, `Moved to ${d.stage}`);
     }
     if (form.id === 'platForm') {
       const d = formData(form);
@@ -1204,7 +1474,7 @@
 
   window.addEventListener('hashchange', () => {
     const v = currentView();
-    if (v !== 'leads') { S.stageFilter = ''; S.stateFilter = ''; }
+    if (v !== 'leads') { S.stageFilter = ''; S.stateFilter = ''; S.leadLimit = 0; }
     if (v !== 'settings' && S.draft) { S.draft = null; applyLook(S.settings); S.period = S.settings.period; S.mapMetric = S.settings.mapMetric; }
     render();
     window.scrollTo(0, 0);
@@ -1218,23 +1488,27 @@
     if (!S.locked && Date.now() - S.lastSync > 60000) sync(true);
   });
 
-  $('#demoBtn').addEventListener('click', () => {
-    sess.set('demo', true);
-    S.api = 'demo';
-    S.pin = 'demo';
-    S.data = null;
-    unlock();
-  });
+  function startDemo() {
+    loadScript('demo.min.js').then(() => {
+      sess.set('demo', true);
+      S.api = 'demo';
+      S.pin = 'demo';
+      S.data = null;
+      S.queue = [];
+      unlock();
+    }).catch(err => toast(err.message, true));
+  }
+  $('#demoBtn').addEventListener('click', startDemo);
   $('#serverBtn').addEventListener('click', () => $('#serverForm').classList.toggle('hidden'));
 
   /* ================= start ================= */
   buildKeypad();
   applyLook(S.settings);
   paintIcons(document);
-  if (isDemo()) { S.pin = 'demo'; unlock(); }
+  if (isDemo()) startDemo();
   else if (S.api && S.pin) {
     const c = store.get('cache', null);
-    if (c) S.data = c;
+    if (c) { S.data = c; S.queue.forEach(applyLocal); }
     unlock();
   } else showLock();
 

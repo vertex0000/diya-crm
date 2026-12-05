@@ -25,11 +25,18 @@ The first PIN is **1234**. Change it right away in Settings > Security. The new 
 ## After changing Code.gs
 Deploy > Manage deployments > Edit (pencil) > Version: **New version** > Deploy. The URL stays the same.
 
+## Speed tip (optional, one time)
+In the Apps Script editor pick `installKeepWarm` in the function list and press **Run**. It keeps the script warm every 10 minutes so the first load of the day is not slow.
+
+## Editing the website code
+The site loads `app.min.js` and `style.min.css`. After editing `app.js` or `style.css`, run `./build.sh` (needs Node) to rebuild them.
+
 ## What is stored where
 | Data | Where |
 |---|---|
 | Leads, platforms, daily log, dropdown lists | Sheet tabs |
 | Look, dashboard cards, templates, targets | Sheet tab "Settings" (JSON) |
+| Changes made while offline | The browser, until they are sent |
 | Background, logo and profile photos | Google Drive folder "Diya CRM images" |
 | PIN | Apps Script Script Properties |
 | "Remember this device" | The browser on that device |
