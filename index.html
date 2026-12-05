@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Diya CRM · Sales Dashboard</title>
+  <meta name="theme-color" content="#0A0D0C">
+  <meta name="description" content="Diya Seating Solutions sales calling CRM">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="progress" class="progress"></div>
+
+  <!-- Login -->
+  <main id="login" class="login hidden">
+    <div class="login-card">
+      <div class="brand big"><span class="brand-mark"></span><span>Diya <b>CRM</b></span></div>
+      <span class="pill">Sales calling · Google Sheet sync</span>
+      <h1>Apna <span class="accent">sales</span> ek jagah</h1>
+      <p class="muted">Apps Script ka Web App URL aur PIN daalo. Ek baar daalne ke baad ye phone me save rahega.</p>
+      <form id="loginForm" autocomplete="off">
+        <label class="field"><span>Apps Script Web App URL</span>
+          <input id="apiUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" required>
+        </label>
+        <label class="field"><span>PIN</span>
+          <input id="pinInput" type="password" inputmode="numeric" placeholder="••••" required>
+        </label>
+        <button class="btn primary block" type="submit">Connect karo <i data-i="arrow"></i></button>
+      </form>
+      <button id="demoBtn" class="btn ghost block" type="button">Pehle demo dekho</button>
+      <p id="loginErr" class="err"></p>
+    </div>
+  </main>
+
+  <!-- App -->
+  <div id="app" class="hidden">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="#dashboard"><span class="brand-mark"></span><span>Diya <b>CRM</b></span></a>
+        <nav class="topnav" id="topnav"></nav>
+        <div class="top-actions">
+          <button class="icon-btn" id="syncBtn" title="Refresh"><i data-i="sync"></i></button>
+          <button class="btn primary sm desk-only" data-act="new-lead"><i data-i="plus"></i> New lead</button>
+        </div>
+      </div>
+      <div id="demoBar" class="demo-bar hidden">Demo mode: ye data sheet me save nahi hoga. <button data-act="logout">Apna sheet connect karo</button></div>
+    </header>
+
+    <main id="view" class="view"></main>
+
+    <button class="fab mob-only" data-act="new-lead" aria-label="New lead"><i data-i="plus"></i></button>
+    <nav class="bottomnav" id="bottomnav"></nav>
+  </div>
+
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-act="close-modal"></div>
+    <div class="modal-card" id="modalCard"></div>
+  </div>
+  <div id="toast" class="toast"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="demo.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
